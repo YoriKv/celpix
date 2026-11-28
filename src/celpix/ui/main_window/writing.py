@@ -779,7 +779,9 @@ class WritingMixin(_Host):
         file had them, so whichever folds second silently undoes the first and
         both then read saved. A byte both changed takes this one's, the later
         fold, as a second edit of one byte would. Where the bytes do not line
-        up (:meth:`_folded_base`) the whole window is the change.
+        up (:meth:`_folded_base`) the whole window is the change — safe only
+        because :meth:`_fold_children` encodes such a slice out of ``current``
+        itself, so the stream it lays down already carries the others' edits.
         """
         base = self._folded_base(child)
         if base is None or not len(base) == len(shaped) == len(current):
@@ -943,7 +945,13 @@ class WritingMixin(_Host):
                     if child.doc.is_tilemap
                     else pipeline.encoded_pixel_bytes
                 )
-                shaped = encode(child.doc, self._registry)
+                # Against the buffer as it stands, with every fold before this
+                # one in it: a compressed slice re-packs its whole window out of
+                # these bytes, and the copy it was read from predates its
+                # siblings' edits to the same window (``encoded_pixel_bytes``).
+                shaped = encode(
+                    child.doc, self._registry, within=(parent.doc.pixel_data, base)
+                )
             except PipelineError as exc:
                 if child is also:
                     raise  # the one being written reports its own failure

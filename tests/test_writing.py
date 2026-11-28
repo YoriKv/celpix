@@ -426,6 +426,72 @@ def test_two_slices_over_the_same_bytes_each_write_their_own_edit(
     assert not first.pixel_dirty and not second.pixel_dirty
 
 
+class _SheetPart:
+    """One half of a 0x40-byte sheet, as a scheme that re-packs the whole sheet.
+
+    What a texture atlas holding several pictures does: each picture is its own
+    slice over the same compressed window, and writing one rebuilds the whole
+    stream out of the bytes already in the slot (``KEY_SURROUND``)."""
+
+    def __init__(self, part: int) -> None:
+        from celpix.core.errors import Stage
+        from celpix.plugins import PluginInfo
+
+        self.part = part
+        self.info = PluginInfo(
+            id=f"compression.test-sheet-{part}",
+            name=f"Sheet part {part}",
+            stage=Stage.COMPRESSION,
+            self_delimiting=True,
+        )
+
+    def decompress(self, data, ctx):  # noqa: ANN001, ANN201
+        from celpix.core.context import KEY_COMPRESSED_SIZE
+
+        ctx.set(KEY_COMPRESSED_SIZE, 0x40)
+        return bytes(data[self.part * 0x20 : (self.part + 1) * 0x20])
+
+    def compress(self, data, ctx):  # noqa: ANN001, ANN201
+        from celpix.core.context import KEY_SURROUND, KEY_SURROUND_START
+
+        start = ctx.get(KEY_SURROUND_START)
+        sheet = bytearray(ctx.get(KEY_SURROUND)[start : start + 0x40])
+        sheet[self.part * 0x20 : (self.part + 1) * 0x20] = data
+        return bytes(sheet)
+
+
+def test_two_compressed_slices_over_one_window_each_write_their_own_edit(
+    qtbot, tmp_path
+) -> None:
+    """Two pictures packed in one stream, each a slice over the whole window.
+    Both edited, one write folds both, and the second's re-pack is made out of
+    the window as the first left it — not out of the copy it was read from,
+    which would put the first picture back as the file had it."""
+    rom = tmp_path / "rom.bin"
+    image = bytes(range(256)) * 4
+    rom.write_bytes(image)
+    window = MainWindow()
+    qtbot.addWidget(window)
+    for part in (0, 1):
+        window._registry.register(_SheetPart(part))
+    window._load_pixel(str(rom))
+    ws = window._workspace
+    first = ws.add_slice(rom.as_posix(), "a", 0x100, 0x40, "compression.test-sheet-0")
+    second = ws.add_slice(rom.as_posix(), "b", 0x100, 0x40, "compression.test-sheet-1")
+    # Both read before either is edited: each holds the file's sheet as its copy.
+    window._activate_entry(first)
+    window._activate_entry(second)
+    _edit(window, first, 0x00, b"\xaa")
+    _edit(window, second, 0x00, b"\xbb")
+
+    window._write_all()
+
+    written = rom.read_bytes()
+    assert [k for k in range(len(image)) if written[k] != image[k]] == [0x100, 0x120]
+    assert written[0x100] == 0xAA and written[0x120] == 0xBB
+    assert not ws.dirty_entries()
+
+
 def _cart(qtbot, tmp_path):
     """An iNES cart (16 KiB PRG, 8 KiB CHR) open in a window: the file entry
     reads the CHR ROM alone. Returns (window, rom path, file, original bytes)."""

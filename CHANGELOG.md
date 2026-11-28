@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.22 - unreleased
+
+- Fixed a bug when making edits to several compressed slices sharing one stream
+
 ## v1.2.21 - 2026-11-21
 
 - Drag-selecting tiles past the edge of the view now scrolls

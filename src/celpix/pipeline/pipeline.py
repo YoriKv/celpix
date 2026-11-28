@@ -37,6 +37,7 @@ import shutil
 import tempfile
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from pathlib import Path
 from typing import NamedTuple
 
@@ -1631,7 +1632,9 @@ def _encoded_cells(doc: Document, cfg: PathwayConfig, reg: Registry) -> bytes:
     )
 
 
-def encoded_tilemap_bytes(doc: Document, reg: Registry) -> bytes:
+def encoded_tilemap_bytes(
+    doc: Document, reg: Registry, *, within: tuple[bytes, int] | None = None
+) -> bytes:
     """A tilemap's cells as a save would lay them down: encoded and compressed.
 
     :func:`encoded_pixel_bytes` for the other pathway, and needed for the same
@@ -1639,11 +1642,12 @@ def encoded_tilemap_bytes(doc: Document, reg: Registry) -> bytes:
     its cells are its edit — where ``pixel_data`` on a tilemap document is the
     art it borrows from another entry entirely, which the parent's region at
     this offset has nothing to do with (``docs/design/slices-and-parents.md``).
+    ``within`` is as there.
 
     A map that cannot be written — no cell pathway, or one read view-only —
     raises rather than handing back bytes a fold would splice in regardless.
     """
-    cfg = doc.tilemap_config
+    cfg = _read_within(doc.tilemap_config, within)
     if cfg is None or not cfg.write_enabled:
         raise PipelineError(
             Stage.INTERPRET_TILEMAP,
@@ -1655,7 +1659,9 @@ def encoded_tilemap_bytes(doc: Document, reg: Registry) -> bytes:
     return _compress_unshape(cfg, data, doc.tilemap_ctx, reg, Pathway.TILEMAP)
 
 
-def encoded_pixel_bytes(doc: Document, reg: Registry) -> bytes:
+def encoded_pixel_bytes(
+    doc: Document, reg: Registry, *, within: tuple[bytes, int] | None = None
+) -> bytes:
     """The pixel buffer as a save would lay it down: compressed and un-reshaped.
 
     :func:`_save_pixel` without the deposit, for an entry that is not the
@@ -1670,10 +1676,34 @@ def encoded_pixel_bytes(doc: Document, reg: Registry) -> bytes:
     The slot checks still apply and are still made here, against the slice's own
     bounds: what is produced has to fit the window it came from wherever it is
     ultimately delivered.
+
+    ``within`` is the buffer the slot sits in **now** and the file offset of
+    its first byte — the parent's live bytes, for a fold. A compressor may
+    build its stream out of the bytes around and under the slot (a scheme that
+    rebuilds a whole shared texture to change one picture in it), and the
+    slice's own config carries those bytes as they were when *it* was read.
+    Two slices over one compressed window would then each re-pack the window
+    from that old copy, and whichever folded second would silently put back
+    everything the first changed. Without ``within`` the read side is used.
     """
     return _compress_unshape(
-        doc.pixel_config, doc.pixel_data, doc.pixel_ctx, reg, Pathway.PIXEL
+        _read_within(doc.pixel_config, within),
+        doc.pixel_data,
+        doc.pixel_ctx,
+        reg,
+        Pathway.PIXEL,
     )
+
+
+def _read_within(
+    cfg: PathwayConfig | None, within: tuple[bytes, int] | None
+) -> PathwayConfig | None:
+    """``cfg`` reading from ``within`` — ``(buffer, file offset of its first
+    byte)`` — instead of whatever its source held; ``cfg`` itself without one."""
+    if cfg is None or within is None:
+        return cfg
+    data, base = within
+    return replace(cfg, source=replace(cfg.source, data=data, data_base=base))
 
 
 def deposit_raw(
