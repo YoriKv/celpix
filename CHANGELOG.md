@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.23 - unreleased
+## v1.2.23 - 2026-11-28
 
 - Better UI for editing palette row of tilemaps
 
