@@ -192,6 +192,71 @@ def test_the_cell_spin_follows_the_selection(qtbot, tmp_path) -> None:
     assert not window._cell_index.isEnabled()
 
 
+def test_the_row_spin_and_the_palette_grid_edit_the_selections_row(
+    qtbot, tmp_path
+) -> None:
+    """Over a selection the Row spin and the palette grid are one field's two
+    editors: the spin shows the stored row (``—`` when rows differ) and the grid
+    outlines it, hidden when mixed. A row chosen in the grid writes the cells
+    and leaves Palette Row alone; a click starts a step that the scrub after it
+    joins; a right-click writes nothing; a row the field cannot hold is refused.
+    With nothing selected the grid is Palette Row's again."""
+    from celpix.core.tilemap import Cell
+
+    window, entry = _bound_tilemap(
+        qtbot,
+        tmp_path,
+        [Cell(index=1, palette_row=2), Cell(index=2), Cell(index=3)],
+        maker=_pnl_file,
+    )
+    panel = window._palette_panel
+    rows = lambda: [cell.palette_row for cell in entry.doc.cells[:3]]  # noqa: E731
+    space = window._index_space()
+    limit = window._cell_palette_row_limit()
+    assert limit is not None and not window._cell_row.isHidden()
+    assert len(window._shown_palette()) // space > limit + 1  # a row out of reach
+    window._palette_row.setValue(0)
+
+    window._select_tiles(0, 0)
+    assert (window._cell_row.value(), panel._start, panel._range_shown) == (
+        2,
+        2 * space,
+        True,
+    )
+    window._select_tiles(0, 1)  # rows 2 and 0
+    assert window._cell_row.value() == -1 and window._cell_row.specialValueText()
+    assert not panel._range_shown
+
+    steps = window._undo_stack.count()
+    panel.palette_row_clicked.emit(4)
+    panel.palette_row_selected.emit(5)  # the scrub after the press
+    assert rows() == [5, 5, 0]
+    assert window._palette_row.value() == 0
+    assert window._undo_stack.count() == steps + 1
+    assert (window._cell_row.value(), panel._start, panel._range_shown) == (
+        5,
+        5 * space,
+        True,
+    )
+    panel.palette_row_pointed.emit(1)
+    panel._select((limit + 1) * space + 3)  # the scrub's own move, made first
+    panel.palette_row_selected.emit(limit + 1)
+    assert rows() == [5, 5, 0] and "out of reach" in window.statusBar().currentMessage()
+    assert panel.selected_index() == 5 * space + 3  # put back, same column
+    window._undo_stack.undo()
+    assert rows() == [2, 0, 0]
+
+    window._select_tiles(1, 2)
+    window._cell_row.setValue(3)
+    assert rows() == [2, 3, 3]
+
+    window._clear_selection()
+    assert not window._cell_row.isEnabled()
+    panel.palette_row_clicked.emit(6)
+    assert window._palette_row.value() == 6 and rows() == [2, 3, 3]
+    assert panel._start == 6 * space
+
+
 def test_a_tilemap_selection_says_where_on_the_map_it_starts(qtbot, tmp_path) -> None:
     """A map has no byte address to report — the bytes under the view are the
     tile bank's — so the status line answers "and where is it" with the grid

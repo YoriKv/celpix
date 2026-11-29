@@ -1086,6 +1086,7 @@ class SelectionMixin(_Host):
         # would sit greyed over a live selection showing the cell before last
         # (:meth:`~...tilemap_bar.TilemapBarMixin._sync_cell_index`).
         self._sync_cell_index()
+        self._sync_cell_row()
         # The property row beside it reads the selection the same way, so the
         # same comment applies verbatim
         # (:meth:`~...cell_props_bar.CellPropsMixin._sync_cell_props`).

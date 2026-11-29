@@ -936,6 +936,21 @@ def value_spin(low: int, high: int, value: int, on_change) -> QSpinBox:  # noqa:
     return spin
 
 
+def park_spin(spin: QSpinBox, floor: int, uniform: bool) -> None:
+    """Fence a spin's ``—`` sentinel off or open it: the minimum and the dash together.
+
+    The mixed display every per-cell spin shares — the cell property row's and
+    the binding bar's Row. Qt shows the special value text whenever the value
+    *is* the minimum, for any reason, so the dash cannot stay set while the
+    minimum is the field's real floor — a piece at offset 0 on an unsigned
+    format, or at -128 on a signed one, would read as a mixed pick. The text is
+    set only while the display is parked one below the floor. Minimum before
+    value: raising it clamps a parked sentinel up first.
+    """
+    spin.setSpecialValueText("" if uniform else "—")
+    spin.setMinimum(floor if uniform else floor - 1)
+
+
 class RunSpinBox(QSpinBox):
     """A spin over **runs** of integers with gaps between them.
 

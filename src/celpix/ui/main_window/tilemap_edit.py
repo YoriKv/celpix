@@ -484,6 +484,24 @@ class TilemapEditMixin(_Host):
         top = self._probe_cell_codec("palette_row_limit")
         return top if top and top > 0 else None
 
+    def _cells_take_palette_row(self) -> bool:
+        """Whether this entry's own cells have a palette row field to write.
+
+        The one test behind both of the field's selection editors — the binding
+        bar's Row spin (:meth:`~...tilemap_bar.TilemapBarMixin._sync_cell_row`)
+        and the palette grid (:meth:`~...palette_regions.PaletteRegionsMixin.
+        _edited_cell_rows`) — so the spin cannot be hidden on a map the grid
+        still writes, or shown on one it does not.
+        """
+        doc = self._doc
+        return (
+            doc is not None
+            and doc.is_tilemap
+            and doc.cells_carry_palette_rows
+            and self._can(Capability.PALETTE_ROW)
+            and self._cell_palette_row_limit() is not None
+        )
+
     def _cells_have_visibility(self) -> bool:
         """Whether this entry's own cells carry a drawn bit — Clear's question.
 
@@ -785,6 +803,21 @@ class TilemapEditMixin(_Host):
         bytes that could say a row, so a pin is display state the project
         carries; a cell has the field already, so this is an ordinary cell edit
         and the file keeps the answer.
+        """
+        if self._doc is None:
+            return
+        self._set_cell_palette_row(self._named_row_picked())
+
+    def _set_cell_palette_row(self, row: int, *, run: object | None = None) -> bool:
+        """Write the **named** row ``row`` into every selected cell — one step.
+
+        The one landing for every editor of the field: Set Selection's Palette
+        Row, the binding bar's Row spin, and the palette grid while it edits the
+        selection (:meth:`~...palette_regions.PaletteRegionsMixin.
+        _on_palette_row_selected`), whose scrub passes ``run`` so a drag across
+        rows is one step (:class:`~celpix.ui.undo_commands.TilemapCellsCommand`).
+        False when nothing landed, with the Row spin put back on what the cells
+        hold, since nothing moved to re-sync it.
 
         Clamped to what the field can hold rather than left for :meth:`encode` to
         mask down later, the rule :meth:`_set_cell_index` follows: a row wider
@@ -802,15 +835,16 @@ class TilemapEditMixin(_Host):
         doc = self._doc
         picked = self._selected_cells()
         if doc is None or doc.cells is None or not picked:
-            return
+            return False
         limit = self._cell_palette_row_limit()
         if limit is None:
             self.statusBar().showMessage(
                 f"{self._tilemap_format_name()} has no palette row to set"
                 " - nothing changed."
             )
-            return
-        row = max(0, min(self._named_row_picked(), limit))
+            self._sync_cell_row()
+            return False
+        row = max(0, min(row, limit))
         # Every distinct cell the selection reaches. **De-duplicated because it
         # is counted**: on a format storing one row for several cells, two
         # selected cells can share a field, and the group reached from both would
@@ -822,21 +856,26 @@ class TilemapEditMixin(_Host):
         cells = list(doc.cells)
         for at in spread:
             cells[at] = replace(cells[at], palette_row=row)
-        if self._apply_cells(cells, "set cell palette row", pick=self._pick_carried()):
-            shown = self._drawn_palette_row(row)
-            noun = self._selected_noun()
-            note = ""
-            # `picked` has no repeats of its own and every cell of it is in its
-            # own group, so a difference here is the grouping and nothing else.
-            if len(spread) > len(picked):
-                across, down = doc.palette_row_granularity
-                note = (
-                    f" This format colors {across}x{down} cells at a time,"
-                    f" so {counted(len(spread) - len(picked), 'more cell')} changed."
-                )
-            self.statusBar().showMessage(
-                f"Set {counted(len(spread), noun)} to palette row {shown}.{note}"
+        if not self._apply_cells(
+            cells, "set cell palette row", run=run, pick=self._pick_carried()
+        ):
+            self._sync_cell_row()
+            return False
+        shown = self._drawn_palette_row(row)
+        noun = self._selected_noun()
+        note = ""
+        # `picked` has no repeats of its own and every cell of it is in its
+        # own group, so a difference here is the grouping and nothing else.
+        if len(spread) > len(picked):
+            across, down = doc.palette_row_granularity
+            note = (
+                f" This format colors {across}x{down} cells at a time,"
+                f" so {counted(len(spread) - len(picked), 'more cell')} changed."
             )
+        self.statusBar().showMessage(
+            f"Set {counted(len(spread), noun)} to palette row {shown}.{note}"
+        )
+        return True
 
     def _set_cell_index(self, value: int, *, fit_bank: bool = False) -> None:
         """Point every selected cell at reference ``value`` — one undoable step.
@@ -1319,7 +1358,7 @@ class TilemapEditMixin(_Host):
         cells: list[Cell],
         text: str,
         *,
-        run: int | None = None,
+        run: object | None = None,
         caret: tuple[int, int] | None = None,
         pick: tuple[Sequence[int], Sequence[int]] | None = None,
     ) -> bool:

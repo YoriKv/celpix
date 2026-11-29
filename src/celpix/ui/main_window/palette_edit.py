@@ -149,8 +149,10 @@ class PaletteEditMixin(_Host):
     ) -> list[int]:
         """The entries ``scope`` names, as indices into the palette on screen.
 
-        The row is the one the view indexes through — the Copy/Paste Palette
-        Row unit — the selection is the grid's, and the subset the window's
+        The row is the one the grid outlines — the Copy/Paste Palette Row unit,
+        which over a tilemap selection is the selected cells' row rather than
+        Palette Row's (:meth:`~...color_editing.ColorEditingMixin.
+        _active_palette_row`) — the selection is the grid's, and the subset the window's
         own picks; all are asked of the palette's length, so a short palette
         never yields an index off its end.
         """

@@ -511,14 +511,19 @@ class ColorEditingMixin(_Host):
 
     # -- clipboard --------------------------------------------------------
     def _active_palette_row(self) -> tuple[int, int]:
-        """``(start, count)`` of the palette row the view is indexing right now.
+        """``(start, count)`` of the palette row the grid outlines right now.
 
         The window into the palette a tile's indices actually reference — the
         palette row times the format's index space — the unit Copy/Paste
-        Palette row work on.
+        Palette row and Edit Palette's row scope work on
+        (:meth:`~...palette_edit.PaletteEditMixin._palette_edit_indices`). The outlined
+        row rather than Palette Row's, which differ while the grid edits a
+        selection's row
+        (:meth:`~...palette_regions.PaletteRegionsMixin._outlined_palette_row`):
+        the row acted on is the row on show.
         """
         count = self._index_space()
-        return self._palette_row.value() * count, count
+        return self._outlined_palette_row() * count, count
 
     def _copy_palette_color(self) -> None:
         """Copy the selected swatch's color to the system clipboard.

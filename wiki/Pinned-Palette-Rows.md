@@ -84,6 +84,18 @@ is **Set Row**. It writes the row into the selected cells.
 
 This changes the file data. To save it to the ROM: **File ▸ Write**.
 
+You can also set the row without **Set Row**:
+
+- Type it into **Row**, beside **Tile** under the canvas. It shows the row
+  stored in the selected cells, or `—` if they differ.
+- Click a row in the palette grid. While cells are selected, the grid outlines
+  their row, and clicking, dragging or using the arrow keys changes it.
+  **Palette Row** does not move.
+
+While cells are selected, **Copy Palette Row**, **Paste Palette Row** and
+**Edit Palette…** with the **Palette row** scope also use the outlined row, not
+**Palette Row**.
+
 ## In the project file
 
 Each pin is `[first pixel, count, row]`. Pixels are counted in tile order, 64

@@ -6,9 +6,10 @@ The row above the binding controls under a tilemap's canvas. Its controls are
 bits grows two checkboxes, one with a priority bit grows a third, and a bare
 index map grows nothing and the row hides — the bar's rule that a control
 meaning nothing here is not a feature switched off. The index and the palette
-row are deliberately not in it: each already has an editor with semantics of
-its own (the Cell spin beside it; Palette Row and the pin gesture), and a second
-control over the same field would fight the first.
+row are deliberately not in it: each has an editor with semantics of its own on
+the binding row below — the Tile spin and the Row spin, which the palette grid
+also writes (:meth:`~...tilemap_bar.TilemapBarMixin._sync_cell_row`) — and a
+second control over the same field would fight the first.
 
 **One row, two targets.** In tile mode it reads and writes the *selection*:
 a uniform value shows plainly, differing values show as a third state — a
@@ -99,7 +100,13 @@ from celpix.core.capabilities import Capability
 from celpix.core.sprite import SizeChoice, SubspriteLimits
 from celpix.core.tilemap import BLANK, Cell
 from celpix.ui.main_window.tilemap_edit import fit_cell
-from celpix.ui.widgets import add_labelled, hex_spin, signals_blocked, value_spin
+from celpix.ui.widgets import (
+    add_labelled,
+    hex_spin,
+    park_spin,
+    signals_blocked,
+    value_spin,
+)
 
 
 @dataclass(frozen=True)
@@ -576,7 +583,7 @@ class CellPropsMixin(_Host):
         enter is one the write ignores.
         """
         uniform = len(values) == 1
-        _park_spin(spin, bounds.start, uniform)
+        park_spin(spin, bounds.start, uniform)
         spin.setValue(int(next(iter(values))) if uniform else bounds.start - 1)
 
     @staticmethod
@@ -638,7 +645,7 @@ class CellPropsMixin(_Host):
         as a broken field.
         """
         uniform = len(values) == 1
-        _park_spin(spin, 0, uniform)
+        park_spin(spin, 0, uniform)
         spin.setValue(int(next(iter(values))) if uniform else -1)
 
     # -- the writes ----------------------------------------------------------
@@ -830,17 +837,3 @@ class CellPropsMixin(_Host):
         # which its size setting moves.
         self._sync_tile_source_marker()
         self.statusBar().showMessage(message)
-
-
-def _park_spin(spin: QSpinBox, floor: int, uniform: bool) -> None:
-    """Fence the ``—`` sentinel off or open it: the minimum and the dash together.
-
-    Qt shows the special value text whenever the value *is* the minimum, for
-    any reason, so the dash cannot stay set while the minimum is the field's
-    real floor — a piece at offset 0 on an unsigned format, or at -128 on a
-    signed one, would read as a mixed pick. The text is set only while the
-    display is parked one below the floor. Minimum before value: raising it
-    clamps a parked sentinel up first.
-    """
-    spin.setSpecialValueText("" if uniform else "—")
-    spin.setMinimum(floor if uniform else floor - 1)

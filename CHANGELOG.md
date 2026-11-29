@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.23 - unreleased
+
+- Better UI for editing palette row of tilemaps
+
 ## v1.2.22 - 2026-11-28
 
 - Fixed a bug when making edits to several compressed slices sharing one stream

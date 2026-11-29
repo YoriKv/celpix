@@ -1370,18 +1370,16 @@ class RenderingMixin(_Host):
         the selected entry is picked up in all three.
         """
         palette = self._shown_palette()
-        group = self._clamp_palette_row(palette)
+        self._clamp_palette_row(palette)
         # Before the grid: the base decides which rows the marks below land on,
         # and it is shown or hidden by the same document that sizes them.
         self._sync_row_base()
         self._palette_panel.set_colors(palette.colors)
-        self._palette_panel.set_active_range(
-            self._palette_row.value() * group, group, shown=not self._is_direct_color()
-        )
-        # After the range, which sizes the mark: the panel counts a pinned row in
-        # whole palette rows of the same index space. Here as well as on the
-        # selection path because pinning, unpinning and hiding the pinned render
-        # all move the mark without moving the selection.
+        # The active range and the selection's ring together: the range is the
+        # selection's own row while the grid edits it, so the two are one
+        # decision. Here as well as on the selection path because pinning,
+        # unpinning, a cell edit and hiding the pinned render all move a mark
+        # without moving the selection.
         self._sync_marked_palette_row()
         self._refresh_color_details()
         self._sync_color_editor()

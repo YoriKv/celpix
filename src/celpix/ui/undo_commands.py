@@ -658,7 +658,10 @@ class TilemapCellsCommand(_CurrentEntryCommand):
     never merges; the text window instead stamps a run number on each keystroke's
     command and bumps it when the run ends (a click, an arrow key, a command
     button, focus leaving), so a typed word collapses into one step and the thing
-    that ended it is the thing that ends the step.
+    that ended it is the thing that ends the step. The palette grid's row scrub
+    over a selection runs the same way. A run is any value compared by equality;
+    the grid's are fresh ``object()`` tokens, so they can never equal a number
+    another gesture's counter reaches.
 
     ``caret`` comes from the text window too, and is the position in the string
     each half of the step leaves the caret at. A text edit is made at a place as
@@ -693,7 +696,7 @@ class TilemapCellsCommand(_CurrentEntryCommand):
         before: list,
         after: list,
         *,
-        run: int | None = None,
+        run: object | None = None,
         caret: tuple[int, int] | None = None,
         pick: tuple[Sequence[int], Sequence[int]] | None = None,
     ) -> None:

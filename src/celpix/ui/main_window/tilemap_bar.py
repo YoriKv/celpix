@@ -102,8 +102,14 @@ from celpix.ui.widgets import (
     RunSpinBox,
     add_labelled,
     hex_spin,
+    park_spin,
     signals_blocked,
     value_spin,
+)
+
+CELL_ROW_TIP = (
+    "Palette row stored in the selected cells\n"
+    "Clicking a row in the palette grid sets it too"
 )
 
 # What the "Tiles" combo holds besides the open entries. Distinct objects rather
@@ -297,6 +303,14 @@ class TilemapBarMixin(_Host):
         )
         self._cell_index.valueChanged.connect(self._on_cell_index_change)
         row.addWidget(self._cell_index)
+        # The other field every cell edit names, beside the first: the palette
+        # row the selected cells store, in the file's own numbering — the Tile
+        # spin's reading, raw rather than through the base. The palette grid
+        # writes the same field while there is a selection
+        # (:meth:`~...palette_regions.PaletteRegionsMixin._edited_cell_rows`).
+        self._cell_row = value_spin(0, 0, 0, self._on_cell_row_change)
+        row.addSpacing(6)
+        self._cell_row_label = add_labelled(row, "Row ", self._cell_row, CELL_ROW_TIP)
 
         # The cell codec is not here: it is a *format* picker, so it sits on the
         # codecs toolbar in the place the pixel format has on a pixel entry
@@ -372,6 +386,7 @@ class TilemapBarMixin(_Host):
         self._sync_all_frames()
         self._sync_transparent_zero()
         self._sync_cell_index()
+        self._sync_cell_row()
         self._sync_cell_props()
         self._tile_binding_note.setText(self._binding_note(entry, source))
 
@@ -579,6 +594,46 @@ class TilemapBarMixin(_Host):
             # between (:class:`~celpix.ui.widgets.RunSpinBox`).
             self._cell_index.set_runs(runs)
             self._cell_index.setValue(self._selected_cell_index())
+
+    def _sync_cell_row(self) -> None:
+        """Show the selected cells' stored palette row, ranged to the field.
+
+        :meth:`_sync_cell_index`'s twin, and driven from the same two passes for
+        its reason: it answers to the selection, which moves without a render.
+        Hidden where the entry's own cells have no row field to write
+        (:meth:`~...tilemap_edit.TilemapEditMixin._cell_palette_row_limit`) — a
+        chained map's coordinate word among them — and disabled with nothing
+        selected, which in Edit Tiles is always: the stamp's row is Palette
+        Row's (:meth:`~...stamp_tool.StampToolMixin._settle_stamp_row`).
+
+        The **stored** number, not the drawn row, the way the Tile spin shows a
+        cell's index before the base tile: it is the field the cell holds, so a
+        sprite map whose rows draw from 8 shows the 0-7 the record carries.
+        Differing rows show ``—`` (:func:`~celpix.ui.widgets.park_spin`).
+        """
+        usable = self._cells_take_palette_row()
+        self._cell_row_label.setVisible(usable)
+        self._cell_row.setVisible(usable)
+        if not usable:
+            return
+        doc = self._doc
+        limit = self._cell_palette_row_limit()
+        assert doc is not None and limit is not None
+        picked = self._selected_cells()
+        rows = {doc.cells[at].palette_row for at in picked} if doc.cells else set()
+        self._cell_row.setEnabled(bool(picked))
+        self._cell_row_label.setEnabled(bool(picked))
+        uniform = len(rows) == 1
+        with signals_blocked(self._cell_row):
+            self._cell_row.setMaximum(limit)
+            park_spin(self._cell_row, 0, uniform or not picked)
+            self._cell_row.setValue(min(rows.pop(), limit) if uniform else -1)
+
+    def _on_cell_row_change(self, value: int) -> None:
+        """A Row spin edit; negative is the ``—`` sentinel, never a value."""
+        if self._applying_undo or value < 0:
+            return
+        self._set_cell_palette_row(value)
 
     def _cell_index_tip(self, noun: str) -> str:
         """The Cell spin's tooltip, naming what the number counts here.

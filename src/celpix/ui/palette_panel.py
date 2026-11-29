@@ -7,10 +7,11 @@ swatch — by click, drag or arrow keys — selects that color *and* the palette
 row containing it — the panel emits the *row* and the main window feeds it to the
 existing palette row spin, so the panel never owns view state. The left click
 reports its row on a signal of its own (:attr:`palette_row_clicked`), because it
-is the one gesture that *chooses* a row rather than passing through one: the
-window reads it as a choice where that means more than moving the spin (a sprite
-map's picked pieces, ``docs/design/sprite-map.md``), and a drag that crosses
-three rows on the way must not choose all three. The color selection itself
+is the one gesture that *chooses* a row rather than passing through one: where
+the window reads row moves as edits — the selected cells' palette row on a
+tilemap — a click starts a new undo step and the scrub after it joins that one.
+The right-click has a signal of its own too (:attr:`palette_row_pointed`): it
+moves the selection under a menu, which is no edit at all. The color selection itself
 (which swatch is being inspected) is the panel's own, announced via
 :attr:`color_selected` for the details readout below the grid.
 
@@ -86,9 +87,14 @@ def swatch_grid_size(count: int) -> QSize:
 
 class PalettePanel(ShortcutIsland, QWidget):
     # The row of the entry just selected (entry index // palette row size), by
-    # every gesture but the left click: the drag scrub, the arrow keys, the
-    # right-click that moves the selection under the menu, and select_index.
+    # every gesture but the two clicks: the drag scrub, the arrow keys and
+    # select_index.
     palette_row_selected = Signal(int)
+    # The row a right-click lands on, moving the selection under the menu it
+    # opens. On a signal of its own because opening a menu is no row *edit*:
+    # where the window reads a row move as one (a selection's cells), this one
+    # must not write.
+    palette_row_pointed = Signal(int)
     # The row a left click lands on - the same number, but on a signal of its own
     # because a click is a row *chosen*, where the others pass through rows on the
     # way somewhere. Emitted instead of palette_row_selected, never beside it, so
@@ -216,6 +222,18 @@ class PalettePanel(ShortcutIsland, QWidget):
             self._select(index)
             self.palette_row_selected.emit(index // self._count)
 
+    def reselect(self, index: int) -> None:
+        """Select entry ``index`` **without** announcing a row.
+
+        For the window putting back a move it refused: the press, the scrub
+        step or the arrow key has already moved the selection before the
+        window could say no, and emitting the row again would ask the same
+        question. ``color_selected`` still goes out, so the readout and editor
+        follow the swatch back. Ignored for an out-of-range index.
+        """
+        if 0 <= index < len(self._colors):
+            self._select(index)
+
     def _select(self, index: int) -> None:
         if index != self._selected:
             self._selected = index
@@ -255,7 +273,7 @@ class PalettePanel(ShortcutIsland, QWidget):
             index = self._grid_slot(event.position().x(), event.position().y())
             if index is not None and index != self._selected:
                 self._select(index)
-                self.palette_row_selected.emit(index // self._count)
+                self.palette_row_pointed.emit(index // self._count)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event) -> None:  # noqa: ANN001 — Qt override

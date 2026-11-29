@@ -582,13 +582,14 @@ class MainWindow(
         self._build_view_settings_actions()
         self._build_menus()
         self._build_toolbar()
-        # Both after _build_toolbar: the spins exist only then. A row the panel
-        # passes through (scrub, arrows, right-click, select_index) lands on the
-        # spin, whose setValue clamps to its range and re-renders through
-        # _on_view_change; a row left-clicked lands there too, and on a sprite
-        # map's picked pieces inside Edit Subsprites (_on_palette_row_clicked).
-        self._palette_panel.palette_row_selected.connect(self._palette_row.setValue)
-        self._palette_panel.palette_row_clicked.connect(self._on_palette_row_clicked)
+        # All after _build_toolbar: the spins exist only then. A row the panel
+        # moves to lands on Palette Row - or, where the grid edits a selection's
+        # cells, in those cells, a click starting the undo step a scrub joins
+        # (_on_palette_row_selected). A right-click only ever moves Palette Row.
+        panel = self._palette_panel
+        panel.palette_row_selected.connect(self._on_palette_row_selected)
+        panel.palette_row_clicked.connect(self._on_palette_row_clicked)
+        panel.palette_row_pointed.connect(self._on_palette_row_pointed)
         self._sync_entire_file()  # apply the restored View > Entire File to Rows
         self._build_nav_keys()
         self._sync_nav()

@@ -70,6 +70,7 @@ from celpix.core.quantize import ColorMatcher
 from celpix.core.tilemap import Cell
 from celpix.pipeline.pipeline import drawn_palette_row
 from celpix.ui.main_window.capability_sync import Gesture
+from celpix.ui.tools import EditMode
 from celpix.ui.undo_commands import PaletteRegionsCommand
 from celpix.ui.widgets import (
     counted,
@@ -128,6 +129,9 @@ class PaletteRegionsMixin(_Host):
         # wrong into art drawn through a plausible-looking row, where stopping
         # short leaves the mismatch on screen to be seen and corrected.
         self._wrap_palette_rows = load_bool_setting(WRAP_PALETTE_ROWS_KEY, False)
+        # The palette grid's undo run while it edits the selection's row: a
+        # token and the cells it was started over (:meth:`_grid_row_run`).
+        self._grid_row_run: tuple[object, tuple[int, ...]] = (object(), ())
         self._build_pin_actions()
 
     def _palette_row_count(self) -> int:
@@ -453,17 +457,84 @@ class PaletteRegionsMixin(_Host):
         ]
 
     def _sync_marked_palette_row(self) -> None:
-        """Point the palette grid's blue ring at the selection's own row.
+        """Converge the palette grid's two selection-driven marks: the white
+        active row and the blue ring at the selection's own row.
 
         Driven from three places, since each can move without the others: the
         selection pass (a different tile or cell), the palette refresh (a pin, an
-        unpin, a row base, or the pinned render toggled off under a still
-        selection), and a sprite object's pick, which is a selection of its own.
+        unpin, a row base, a cell edit, or the pinned render toggled off under a
+        still selection), and a sprite object's pick, which is a selection of
+        its own.
+
+        **While the grid edits the selection's row** (:meth:`_edited_cell_rows`)
+        the white outline *is* that row — the grid is the field's editor, so its
+        own mark says what the field holds. Rows that differ outline nothing,
+        the grid's reading of the spins' ``—``. Everywhere else the outline is
+        Palette Row. The blue ring answers the same question throughout — the
+        row the canvas selection draws in — so over an edited selection it sits
+        inside the outline, which the panel insets it to read as.
         """
+        direct = self._is_direct_color()
+        group = self._index_space()
+        rows = self._edited_cell_rows()
+        shown = not direct if rows is None else len(rows) == 1
+        self._palette_panel.set_active_range(
+            self._outlined_palette_row() * group, group, shown=shown
+        )
         # No ring under a direct-colour format: its pixels name no row to mark.
         self._palette_panel.set_marked_row(
-            None if self._is_direct_color() else self._selection_palette_row()
+            None if direct else self._selection_palette_row()
         )
+
+    def _outlined_palette_row(self) -> int:
+        """The row the palette grid outlines — what its row gestures act on.
+
+        The selection's row, drawn, while the grid edits a selection that
+        agrees on one (:meth:`_edited_cell_rows`); Palette Row otherwise,
+        including over a selection whose rows differ, where the outline is
+        hidden but a row the copy and paste of a palette row act on still has to
+        be one (:meth:`~...color_editing.ColorEditingMixin._active_palette_row`).
+        """
+        rows = self._edited_cell_rows()
+        if rows is not None and len(rows) == 1:
+            return self._drawn_palette_row(next(iter(rows)))
+        return self._palette_row.value()
+
+    def _edited_cell_rows(self) -> set[int] | None:
+        """The stored rows of the cells the palette grid is editing, or None.
+
+        The grid edits the **selection's row** wherever there is a field to
+        write it into and something selected to write: a tilemap, or a sprite
+        map's pick, whose own cells carry a row
+        (:meth:`~...tilemap_edit.TilemapEditMixin._cell_palette_row_limit` —
+        a chained map's coordinate word has none), in tile mode, under an
+        indexed format. Then a row chosen in the grid lands in the cells
+        (:meth:`_on_palette_row_selected`) and Palette Row does not move: it is
+        the row a *stamp* lays and the tile sheet is read in, and selecting
+        cells is no reason to re-aim either — nor to put a step on the stack.
+
+        Tile mode because the pixel eyedropper also selects a swatch
+        (:meth:`~celpix.ui.palette_panel.PalettePanel.select_index`), and a
+        colour sampled off the canvas is not a row the cells were given. With
+        nothing selected — always, inside Edit Tiles on a grid map — the grid is
+        Palette Row's pointer as on any other document.
+
+        The file's own cells, as every writer of the field reads them
+        (:meth:`~...tile_source_dock.TileSourceDockMixin._tile_source_row`).
+        """
+        doc = self._doc
+        if (
+            not self._cells_take_palette_row()
+            or doc is None
+            or not doc.cells
+            or self._edit_mode is not EditMode.TILE
+            or self._is_direct_color()
+        ):
+            return None
+        picked = self._selected_cells()
+        if not picked:
+            return None
+        return {doc.cells[at].palette_row for at in picked}
 
     def _selection_palette_row(self) -> int | None:
         """The palette row the selection draws through, when it names one itself.
@@ -683,59 +754,96 @@ class PaletteRegionsMixin(_Host):
         means: a pinned region and a cell's own field take the same number from
         the same place (:meth:`_pin_selection`).
         """
+        return self._named_row(self._palette_row.value())
+
+    def _named_row(self, drawn: int) -> int:
+        """The **named** row that draws as palette row ``drawn`` — the inverse of
+        :meth:`_drawn_palette_row`, for :meth:`_named_row_picked` and the grid's
+        row edits alike. Negative where ``drawn`` sits below the base and the
+        rows do not wrap: no stored row draws there."""
         assert self._doc is not None
-        row = self._palette_row.value() - self._doc.palette_row_base
+        row = drawn - self._doc.palette_row_base
         wrap = self._doc.palette_row_wrap(self._index_space())
         return row % wrap if wrap else row
 
     def _on_palette_row_clicked(self, row: int) -> None:
         """A row left-clicked in the palette grid
-        (:attr:`~celpix.ui.palette_panel.PalettePanel.palette_row_clicked`):
-        Palette Row moves there — and, inside Edit Subsprites with pieces picked,
-        so do the pieces.
+        (:attr:`~celpix.ui.palette_panel.PalettePanel.palette_row_clicked`).
 
-        Only the left click reaches here. The drag scrub, the arrow keys, the
-        right-click that moves the selection under the menu and a programmatic
-        ``select_index`` (the pixel eyedropper) come on ``palette_row_selected``,
-        which moves the spin alone: they pass through rows rather than choose
-        one, and a scrub across three rows writing the pieces three times, or a
-        right-click rewriting them to open a menu, would be edits nobody asked
-        for.
-
-        The click is a row chosen by looking, and inside the tool the picked
-        pieces are what every control acts on, so pointing them at it is what
-        the click means — the tile source click's rule, read on the row
-        (:meth:`~...tile_source_dock.TileSourceDockMixin._on_tile_source_selected`),
-        and Set Selection's Palette Row without the second gesture
-        (:meth:`~...tilemap_edit.TilemapEditMixin._assign_cell_palette_row`).
-        With nothing picked the spin alone moves, and the held piece lands in it
-        as every stamp does (:meth:`~...stamp_tool.StampToolMixin.
-        _settle_stamp_row`); outside the tool, and on every other map, the click
-        only moves the pointer, as the gestures above do.
-
-        The spin's move is a step of its own (a save records it), so the two
-        ride one macro, as the eyedrop's do (:class:`~...sprite_edit.
-        _HeldPickCommand`): one Ctrl+Z puts the pointer back with the row. A
-        click on the row already pointed at skips the macro — the cell edit is
-        then the whole step, or nothing where the pieces are in it already.
+        A click is a row *chosen*, so it **starts** a new step where the grid is
+        editing the selection's row: the scrub that follows the press, and the
+        arrow presses after it, join that step (:meth:`_grid_row_run`). That is
+        the whole of what sets it apart from :meth:`_on_palette_row_selected`.
         """
-        spin = self._palette_row
-        writes = (
-            self._sprite_tool_live()
-            and bool(self._picked_records)
-            and self._cell_palette_row_limit() is not None
-        )
-        if not writes or max(spin.minimum(), min(row, spin.maximum())) == spin.value():
-            spin.setValue(row)
-            if writes:
-                self._assign_cell_palette_row()
+        if self._edited_cell_rows() is not None:
+            self._grid_row_run = (object(), ())
+        self._on_palette_row_selected(row)
+
+    def _on_palette_row_selected(self, row: int) -> None:
+        """A row the palette grid moved to — a click, the drag scrub, the arrow
+        keys, or the pixel eyedropper's swatch.
+
+        Where the grid edits the selection's row (:meth:`_edited_cell_rows`)
+        the row lands in the selected cells and Palette Row stays put; anywhere
+        else it moves Palette Row, whose ``setValue`` clamps to the spin's range
+        and re-renders through the view-axis step.
+
+        A run of moves over the same cells is **one step**: a drag across three
+        rows on the way to the fourth is one choice, as a word typed is one in
+        the text window. A row the field cannot hold — past the format's top, or
+        below the base where the rows do not wrap — is refused with the reach
+        stated rather than clamped onto a row nobody clicked — and the swatch the
+        gesture already moved goes back into the outlined row, same column, so
+        the colour editor and Paste act on a row the cells can use.
+        """
+        if self._edited_cell_rows() is None:
+            self._palette_row.setValue(row)
             return
-        self._undo_stack.beginMacro("set subsprite palette row")
-        try:
-            spin.setValue(row)
-            self._assign_cell_palette_row()
-        finally:
-            self._undo_stack.endMacro()
+        named = self._named_row(row)
+        limit = self._cell_palette_row_limit()
+        assert self._doc is not None and limit is not None
+        if not 0 <= named <= limit:
+            low = self._drawn_palette_row(0)
+            high = self._drawn_palette_row(limit)
+            self.statusBar().showMessage(
+                f"Palette row {row} is out of reach of these cells"
+                f" (rows {low}-{high}) - nothing changed."
+            )
+            panel = self._palette_panel
+            selected = panel.selected_index()
+            if selected is not None:
+                group = self._index_space()
+                panel.reselect(self._outlined_palette_row() * group + selected % group)
+            return
+        self._set_cell_palette_row(named, run=self._grid_row_run_token())
+
+    def _on_palette_row_pointed(self, row: int) -> None:
+        """A row right-clicked in the palette grid, to open its menu on.
+
+        Palette Row moves there as it always did, so the menu's palette-row copy
+        and paste act on the row clicked — except where the grid edits the
+        selection's row: opening a menu is no reason to rewrite cells, and the
+        menu then acts on the selection's row, the one outlined.
+        """
+        if self._edited_cell_rows() is None:
+            self._palette_row.setValue(row)
+
+    def _grid_row_run_token(self) -> object:
+        """The undo run a grid row edit joins — the current one while it is over
+        the same cells, a fresh one once the selection has moved.
+
+        Keyed on the cells rather than ended from the selection pass, because
+        the step's own redo passes through the pick restore on a sprite map
+        (:meth:`~...tilemap_edit.TilemapEditMixin._restore_record_pick`), and a
+        run ended there would end on every scrubbed row.
+        """
+        cells = tuple(self._selected_cells())
+        token, over = self._grid_row_run
+        if over != cells:
+            if over:
+                token = object()
+            self._grid_row_run = (token, cells)
+        return token
 
     def _pin_selection(self) -> None:
         """Give the selection a palette row of its own — the Palette Row spin's.

@@ -315,6 +315,7 @@ class SpriteSelectMixin(_Host):
         self._sync_edit_actions()
         self._sync_transform_actions()
         self._sync_cell_index()
+        self._sync_cell_row()
         self._sync_cell_props()
         self._announce_subsprite()
 

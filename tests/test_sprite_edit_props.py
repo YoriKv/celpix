@@ -279,13 +279,12 @@ def test_a_sheet_click_with_a_pick_retiles_the_picked_pieces(qtbot, tmp_path) ->
 
 
 def test_a_palette_row_click_with_a_pick_writes_the_pieces_row(qtbot, tmp_path) -> None:
-    """Inside the tool a row clicked in the palette grid writes the picked
-    pieces' row and moves Palette Row with it - one step, undone together, the
-    pick kept; a row the grid only passes through (a scrub, the arrows) moves
-    the spin alone even with a pick; with nothing picked a click moves the spin
-    alone and the held piece lands in that row; outside the tool it only moves
-    the spin. The grid shows drawn rows, so a click names the row back through
-    the base (8 here)."""
+    """With a pick, a row chosen in the palette grid writes the picked pieces'
+    row and leaves Palette Row alone - the click and the scrub after it one
+    step, the pick kept through the redo that lands each; with nothing picked a
+    click moves the spin alone and the held piece lands in that row; outside the
+    tool a pick is written the same way. The grid shows drawn rows, so a click
+    names the row back through the base (8 here)."""
     window = _sprite(qtbot, tmp_path, [(0, 0, 1), (8, 0, 2)])
     drawn = window._drawn_palette_row
     window._set_stamping(True)
@@ -294,28 +293,22 @@ def test_a_palette_row_click_with_a_pick_writes_the_pieces_row(qtbot, tmp_path) 
     assert before != drawn(3)
     window._palette_panel.palette_row_clicked.emit(drawn(3))
     assert [sub.palette_row for sub in _frame(window)] == [3, 0]
-    assert window._palette_row.value() == drawn(3)
-    assert window._undo_stack.count() == steps + 1 and window._picked_records == [0]
     assert window.statusBar().currentMessage() == (
         f"Set 1 subsprite to palette row {drawn(3)}."
     )
+    window._palette_panel.palette_row_selected.emit(drawn(6))
+    assert [sub.palette_row for sub in _frame(window)] == [6, 0]
+    assert window._palette_row.value() == before
+    assert window._undo_stack.count() == steps + 1 and window._picked_records == [0]
     window._undo_stack.undo()
     assert [sub.palette_row for sub in _frame(window)] == [0, 0]
-    assert window._palette_row.value() == before
     window._undo_stack.redo()
-    assert [sub.palette_row for sub in _frame(window)] == [3, 0]
-
-    steps = window._undo_stack.count()
-    window._palette_panel.palette_row_selected.emit(drawn(6))
-    assert window._palette_row.value() == drawn(6)
-    assert [sub.palette_row for sub in _frame(window)] == [3, 0]
-    assert window._undo_stack.count() == steps + 1  # the spin's step alone
-    assert window._picked_records == [0]
+    assert [sub.palette_row for sub in _frame(window)] == [6, 0]
 
     window._set_picked_records([])
     window._palette_panel.palette_row_clicked.emit(drawn(5))
     assert window._palette_row.value() == drawn(5)
-    assert [sub.palette_row for sub in _frame(window)] == [3, 0]
+    assert [sub.palette_row for sub in _frame(window)] == [6, 0]
     window._tile_source_panel.tile_selected.emit(4)
     ox, oy = window._slot_origin(window._sprite_sheet(), 0)
     window._add_held_subsprites(ox, oy, False)
@@ -325,8 +318,8 @@ def test_a_palette_row_click_with_a_pick_writes_the_pieces_row(qtbot, tmp_path) 
     window._set_stamping(False)
     window._set_picked_records([0])
     window._palette_panel.palette_row_clicked.emit(drawn(2))
-    assert window._palette_row.value() == drawn(2)
-    assert _frame(window)[0].palette_row == 3
+    assert window._palette_row.value() == drawn(5)
+    assert _frame(window)[0].palette_row == 2
 
 
 def test_an_eyedropped_piece_takes_the_row_and_its_size_is_rewritten_in_place(
