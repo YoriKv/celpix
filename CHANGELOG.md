@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.24 - unreleased
+## v1.2.24 - 2026-12-06
 
 - Detect button beside Bitmap Width guesses a 2D bitmap's width using heuristics
 
