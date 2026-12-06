@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.25 - unreleased
+## v1.2.25 - 2026-12-06
 
 - Palette offset now has a full set of step buttons
 
