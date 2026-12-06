@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.25 - unreleased
+
+- Palette offset now has a full set of step buttons
+
 ## v1.2.24 - 2026-12-06
 
 - Detect button beside Bitmap Width guesses a 2D bitmap's width using heuristics

@@ -57,6 +57,7 @@ from celpix.project.workspace import (
     PaletteMode,
     entry_view_bytes,
 )
+from celpix.ui.palette_panel import SWATCH_COLUMNS
 
 if TYPE_CHECKING:
     # For the checker only: a mixin is a slice of the window, so its
@@ -168,7 +169,10 @@ class PaletteOffsetMixin(_Host):
         self._load_palette_at_offset(byte_off)
 
     def _step_palette_offset(
-        self, delta: int, *, unit: Literal["color", "tile", "palette"] = "tile"
+        self,
+        delta: int,
+        *,
+        unit: Literal["color", "tile", "row", "palette"] = "tile",
     ) -> None:
         """Nudge the palette window by ``delta`` units of ``unit``.
 
@@ -177,7 +181,9 @@ class PaletteOffsetMixin(_Host):
         tiles off the graphics. Ctrl on the button steps one colour entry, for a
         palette that is found but misaligned - one whose rows start a colour or
         two off a tile boundary; Shift steps a full palette, so the panel pages
-        on to swatches it has not shown yet. Clamped so a step
+        on to swatches it has not shown yet. The ▲/▼ buttons step one row of the
+        swatch grid, which slides every colour straight up or down a row, and
+        Pg Up/Pg Dn are the full palette again. Clamped so a step
         never runs before byte 0 or past the last position a full palette entry
         still fits - holding an arrow at the edge simply stops, without the
         past-EOF alert a typed offset would raise. Reuses each mode's own load,
@@ -192,6 +198,7 @@ class PaletteOffsetMixin(_Host):
         step = {
             "color": entry_size,
             "tile": self._doc.bytes_per_tile,
+            "row": SWATCH_COLUMNS * entry_size,
             "palette": FULL_PALETTE_COUNT * entry_size,
         }[unit]
         try:

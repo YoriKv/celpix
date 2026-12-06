@@ -357,6 +357,20 @@ def test_offset_palette_step_buttons_move_by_one_tile(qtbot, tmp_path) -> None:
     assert window._doc.palette_config.source.offset == 2
     window._step_palette_offset(1, unit="palette")
     assert window._doc.palette_config.source.offset == 514
+    # A row is the swatch grid's own: 16 colours, 32 bytes - which only happens
+    # to be this format's tile as well.
+    window._step_palette_offset(-1, unit="row")
+    assert window._doc.palette_config.source.offset == 482
+    # The buttons are laid out as the navbar's are, and each is wired to the
+    # step it names: a page, a row, a row, a page, then the single steps.
+    start = 1024  # clear of both ends, so no step is clamped
+    window._load_palette_at_offset(start)
+    for button, delta in zip(
+        window._palette_step_buttons, (512, 32, -32, -512, -32, 32), strict=True
+    ):
+        button.click()
+        assert window._doc.palette_config.source.offset == start + delta
+        window._load_palette_at_offset(start)
 
 
 def test_palette_dock_header_tracks_mode(qtbot, tmp_path, monkeypatch) -> None:
@@ -374,8 +388,7 @@ def test_palette_dock_header_tracks_mode(qtbot, tmp_path, monkeypatch) -> None:
     window._load_palette_from_selection()
     assert window._palette_mode == "offset"
     assert window._palette_offset_edit.isVisibleTo(window)
-    assert window._palette_offset_prev.isVisibleTo(window)
-    assert window._palette_offset_next.isVisibleTo(window)
+    assert all(b.isVisibleTo(window) for b in window._palette_step_buttons)
     assert window._palette_preset.isVisibleTo(window)
 
 

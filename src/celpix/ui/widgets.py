@@ -920,6 +920,54 @@ def paint_mark_ring(painter: QPainter, rect: QRect, width: int = 1) -> None:
     paint_selection_outline(painter, rect, color=GRID_STRUCTURE_COLOR, width=width)
 
 
+class ElidedLabel(QLabel):
+    """A label that gives way: its text is cut to the room it is given, visibly.
+
+    A plain ``QLabel`` squeezed by its layout clips its text at the edge, so a
+    name that did not fit reads as a shorter name that did. This one elides to
+    its **own width** on every resize. The full text belongs in the tooltip.
+
+    It asks for no more than ``max_width``, so a long name cannot widen
+    whatever holds it, and accepts far less.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self._full = ""
+        self._max_width = 0
+        self._mode = Qt.TextElideMode.ElideRight
+
+    def set_elided(
+        self,
+        text: str,
+        *,
+        max_width: int,
+        mode: Qt.TextElideMode = Qt.TextElideMode.ElideRight,
+    ) -> None:
+        self._full, self._max_width, self._mode = text, max_width, mode
+        self.updateGeometry()
+        self._relide()
+
+    def _relide(self) -> None:
+        self.setText(
+            self.fontMetrics().elidedText(self._full, self._mode, self.width())
+        )
+
+    def sizeHint(self) -> QSize:  # noqa: N802 — Qt override
+        # Off the full text, never the displayed one: a hint that followed the
+        # elision would shrink with it and the label could never grow back.
+        wanted = min(self._max_width, self.fontMetrics().horizontalAdvance(self._full))
+        return QSize(wanted, super().sizeHint().height())
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 — Qt override
+        floor = self.fontMetrics().horizontalAdvance("\u2026")
+        return QSize(min(floor, self.sizeHint().width()), self.sizeHint().height())
+
+    def resizeEvent(self, event) -> None:  # noqa: ANN001, N802 — Qt override
+        super().resizeEvent(event)
+        self._relide()
+
+
 def value_spin(low: int, high: int, value: int, on_change) -> QSpinBox:  # noqa: ANN001
     """A plain integer spin that commits on finish rather than per keystroke.
 

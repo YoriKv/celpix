@@ -52,14 +52,15 @@ from celpix.ui.undo_commands import PaletteRowBaseCommand
 from celpix.ui.widgets import (
     CommittingLineEdit,
     CompactComboBox,
+    ElidedLabel,
     add_labelled,
     select_combo_data,
     signals_blocked,
     value_spin,
 )
 
-# Floor for the header's mode-specific slot (file name, or offset field plus
-# step arrows). One floor for every mode, so switching modes can't ratchet the
+# Floor for the header's mode-specific slot (file name, or offset field). One
+# floor for every mode, so switching modes can't ratchet the
 # dock wider - narrow enough that the widest slot still fits the width a file
 # name alone asks for, wide enough that the offset field stays usable there.
 _SOURCE_SLOT_MIN_WIDTH = 58
@@ -186,35 +187,75 @@ class PaletteDockMixin(_Host):
         self._palette_offset_edit.hide()
         self._palette_offset_edit.committed.connect(self._on_palette_offset_committed)
 
-        # Step the palette offset one tile at a time: nudging the source window by
-        # a whole tile is how you hunt for a palette that sits a few tiles off the
-        # graphics. Ctrl on the click steps one colour entry instead, the fine
-        # nudge Ctrl+arrows is on the navbar; Shift steps a full palette, a page
-        # of the panel. Shown with the offset field, in Offset mode only. The
-        # same icon-font arrows the navbar's tile steps wear, baked in
-        # _bake_palette_offset_arrows.
-        self._palette_offset_prev = QPushButton()
-        self._palette_offset_prev.setToolTip(
-            "Palette offset back one tile\n"
-            "Ctrl+click: back one color\n"
-            "Shift+click: back one full palette"
+        # The palette offset's steps, on a row of their own under the field they
+        # move, in the order the navbar lays its own out so the two read as one
+        # idiom: a page, a row, a row, a page, then the single steps. A page is
+        # a full palette and a row is one row of this grid. The single step is a
+        # tile of the pixel format - nudging the source window by a whole tile is
+        # how you hunt for a palette that sits a few tiles off the graphics -
+        # with Ctrl stepping one colour entry instead, the fine nudge Ctrl+arrows
+        # is on the navbar. No byte steps: a palette entry is the smallest thing
+        # the window can usefully move by. The arrows wear the same icon-font
+        # glyphs the navbar's do, baked in _bake_palette_offset_arrows.
+        self._palette_step_buttons: list[QPushButton] = []
+        self._palette_step_arrows: list[tuple[QPushButton, Icon]] = []
+        for text, glyph, tip, handler in (
+            (
+                "Pg Dn",
+                None,
+                "Palette offset forward one full palette",
+                lambda: self._step_palette_offset(1, unit="palette"),
+            ),
+            (
+                "",
+                Icon.ARROW_DOWN,
+                "Palette offset forward one row of colors",
+                lambda: self._step_palette_offset(1, unit="row"),
+            ),
+            (
+                "",
+                Icon.ARROW_UP,
+                "Palette offset back one row of colors",
+                lambda: self._step_palette_offset(-1, unit="row"),
+            ),
+            (
+                "Pg Up",
+                None,
+                "Palette offset back one full palette",
+                lambda: self._step_palette_offset(-1, unit="palette"),
+            ),
+            (
+                "",
+                Icon.ARROW_LEFT,
+                "Palette offset back one tile\n"
+                "Ctrl+click: back one color\n"
+                "Shift+click: back one full palette",
+                lambda: self._on_palette_step(-1),
+            ),
+            (
+                "",
+                Icon.ARROW_RIGHT,
+                "Palette offset forward one tile\n"
+                "Ctrl+click: forward one color\n"
+                "Shift+click: forward one full palette",
+                lambda: self._on_palette_step(1),
+            ),
+        ):
+            button = QPushButton(text)
+            button.setToolTip(tip)
+            button.setFixedWidth(28 if glyph is not None else 44)
+            button.clicked.connect(handler)
+            button.hide()
+            if glyph is not None:
+                self._palette_step_arrows.append((button, glyph))
+            self._palette_step_buttons.append(button)
+        self._palette_offset_prev, self._palette_offset_next = (
+            self._palette_step_buttons[4:]
         )
-        self._palette_offset_prev.setFixedWidth(28)
-        self._palette_offset_prev.clicked.connect(lambda: self._on_palette_step(-1))
-        self._palette_offset_prev.hide()
-        self._palette_offset_next = QPushButton()
-        self._palette_offset_next.setToolTip(
-            "Palette offset forward one tile\n"
-            "Ctrl+click: forward one color\n"
-            "Shift+click: forward one full palette"
-        )
-        self._palette_offset_next.setFixedWidth(28)
-        self._palette_offset_next.clicked.connect(lambda: self._on_palette_step(1))
-        self._palette_offset_next.hide()
         self._bake_palette_offset_arrows()
 
         # Which external file the palette comes from (File/Emulator modes).
-        self._palette_file_label = QLabel()
+        self._palette_file_label = ElidedLabel()
         self._palette_file_label.hide()
 
         # The palette color format, below the mode it qualifies. Shown for every
@@ -242,12 +283,12 @@ class PaletteDockMixin(_Host):
         source_row.setContentsMargins(0, 0, 0, 0)
         source_row.addWidget(self._palette_file_label)
         source_row.addWidget(self._palette_offset_edit)
-        source_row.addWidget(self._palette_offset_prev)
-        source_row.addWidget(self._palette_offset_next)
         source_row.addStretch(1)
         source_slot.setMinimumWidth(_SOURCE_SLOT_MIN_WIDTH)
 
         header = _dock_row(self._palette_mode_combo, source_slot)
+        # Empty, and so no height at all, in every mode without an offset.
+        step_row = _dock_row(*self._palette_step_buttons)
 
         # Custom only: snap the stored ARGB colors onto the values the selected
         # format can hold. A Custom palette keeps colors verbatim, so this is the
@@ -371,6 +412,7 @@ class PaletteDockMixin(_Host):
         column.setContentsMargins(0, _ROW_GAP, 0, _ROW_GAP)
         column.setSpacing(_ROW_GAP)
         column.addLayout(header)
+        column.addLayout(step_row)
         column.addLayout(format_row)
         column.addLayout(row_base_row)
         column.addLayout(quantize_row)
@@ -430,10 +472,7 @@ class PaletteDockMixin(_Host):
         """
         palette = QApplication.palette()
         ratio = self.devicePixelRatioF()
-        for button, glyph in (
-            (self._palette_offset_prev, Icon.ARROW_LEFT),
-            (self._palette_offset_next, Icon.ARROW_RIGHT),
-        ):
+        for button, glyph in self._palette_step_arrows:
             button.setIcon(icon_qicon(glyph, palette, ratio=ratio))
 
     def _build_palette_menu(self) -> None:
@@ -499,8 +538,8 @@ class PaletteDockMixin(_Host):
         # is whose buffer (``docs/design/palette-editing.md`` §2).
         has_offset = mode in (PaletteMode.OFFSET, PaletteMode.ENTRY)
         self._palette_offset_edit.setVisible(has_offset)
-        self._palette_offset_prev.setVisible(has_offset)
-        self._palette_offset_next.setVisible(has_offset)
+        for button in self._palette_step_buttons:
+            button.setVisible(has_offset)
         # Mid-commit the box refreshes itself afterwards; don't fight it.
         if not self._palette_offset_edit.hasFocus():
             self._palette_offset_edit.refresh()
@@ -668,8 +707,13 @@ class PaletteDockMixin(_Host):
                 return
             gone = self._entry_palette_target(entry) is None
             name = source.name + (" (not open)" if gone else "")
+            # Cut from the right, where a file keeps both ends: an entry's name
+            # is recognised by how it starts and has no extension to protect.
             self._show_palette_file_label(
-                name, f"Palette read from {source.name}", width=120
+                name,
+                f"Palette read from {source.name}",
+                width=120,
+                mode=Qt.TextElideMode.ElideRight,
             )
             return
         path, missing = None, False
@@ -685,15 +729,20 @@ class PaletteDockMixin(_Host):
         name = Path(path).name + (" (missing)" if missing else "")
         self._show_palette_file_label(name, path, width=150)
 
-    def _show_palette_file_label(self, name: str, tip: str, *, width: int) -> None:
-        """Show ``name`` on the dock's file label, elided to ``width`` pixels.
+    def _show_palette_file_label(
+        self,
+        name: str,
+        tip: str,
+        *,
+        width: int,
+        mode: Qt.TextElideMode = Qt.TextElideMode.ElideMiddle,
+    ) -> None:
+        """Show ``name`` on the dock's file label, in at most ``width`` pixels.
 
-        Elided by hand (QLabel has no elide mode) - the full answer lives in the
-        tooltip, and the dock must not widen to fit the text.
+        The label elides itself to whatever room the row leaves it - the full
+        answer lives in the tooltip, and the dock must not widen to fit the
+        text.
         """
-        metrics = self._palette_file_label.fontMetrics()
-        self._palette_file_label.setText(
-            metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, width)
-        )
+        self._palette_file_label.set_elided(name, max_width=width, mode=mode)
         self._palette_file_label.setToolTip(tip)
         self._palette_file_label.show()

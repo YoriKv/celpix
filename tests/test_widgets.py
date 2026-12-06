@@ -9,7 +9,12 @@ from PySide6.QtCore import QEvent, QPointF, Qt
 from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QSpinBox, QToolBar, QToolButton, QWidget
 
-from celpix.ui.widgets import ChecklistPopupButton, CommittingLineEdit, ToolBarOverflow
+from celpix.ui.widgets import (
+    ChecklistPopupButton,
+    CommittingLineEdit,
+    ElidedLabel,
+    ToolBarOverflow,
+)
 
 
 def _int_or_none(text: str) -> int | None:
@@ -639,3 +644,22 @@ def test_a_click_lands_on_the_pixel_drawn_under_it(qtbot) -> None:
                 hit = surface._image_pixel(QPointF(x + inside, 0))[0]
                 rect = surface._scaled_rect(hit, 0, 1, 1)
                 assert rect.left() <= x < rect.right() + 1, (zoom, aspect, x)
+
+
+def test_elided_label_cuts_visibly_and_grows_back(qtbot) -> None:
+    # Squeezed, a plain label clips: "Palette - title screen" would read as an
+    # entry called "Palette -". This one has to say it was cut, and come back
+    # whole when the room does.
+    label = ElidedLabel()
+    qtbot.addWidget(label)
+    label.set_elided("Palette - title screen", max_width=400)
+    full = label.sizeHint().width()
+    label.show()  # a hidden widget is sent no resize events
+
+    label.resize(full // 2, 20)
+    assert label.text().startswith("Pal")
+    assert label.text().endswith("\u2026")
+    assert label.sizeHint().width() == full  # the hint must not follow the cut
+
+    label.resize(full, 20)
+    assert label.text() == "Palette - title screen"

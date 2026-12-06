@@ -1035,8 +1035,8 @@ class SessionMixin(_Host):
         # (the mode member itself is left alone: it still mirrors the entry's
         # session, which a later _restore_session re-applies).
         self._palette_offset_edit.hide()
-        self._palette_offset_prev.hide()
-        self._palette_offset_next.hide()
+        for button in self._palette_step_buttons:
+            button.hide()
         self._palette_file_label.hide()
         self._palette_format_label.hide()
         self._palette_preset.hide()
