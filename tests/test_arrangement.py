@@ -8,6 +8,8 @@ bit-exact byte arithmetic. The trivial getters on ViewOptions are not tested.
 
 from __future__ import annotations
 
+import random
+
 from celpix.core.arrangement import (
     ARRANGEMENT_PRESETS,
     BLOCK_ORDERS,
@@ -15,12 +17,14 @@ from celpix.core.arrangement import (
     arrangement_preset_for,
     bitmap_tile_sizes,
     compose_window,
+    detect_row_stride,
     reflow_2d,
     slots_holding_data,
     split_coverage,
     split_grid,
 )
 from celpix.core.index_grid import IndexGrid
+from uihelpers import picture_rows
 
 
 def test_plain_layout_is_row_major_both_directions() -> None:
@@ -312,3 +316,31 @@ def test_a_code_below_a_glyph_fonts_base_names_no_tile() -> None:
     assert len(run) == 2
     assert not any(0 <= index < doc.tile_count for index in run)
     assert doc.cell_tile_indices(Cell(index=0x20)) == [0, 1]  # the first glyph
+
+
+def test_detect_row_stride_finds_the_width_and_not_a_multiple_of_it() -> None:
+    # 52 is the case a power-of-two ladder never tries; 104 and 156 line the rows
+    # up as well, two and three rows apart, and must not be taken for it.
+    data = picture_rows(52, 60)
+    assert detect_row_stride(data, list(range(8, 200))) == 52
+    # Two bytes a pixel doubles the stride and nothing else.
+    wide = bytes(b for px in data for b in (px, px ^ 0x5A))
+    assert detect_row_stride(wide, list(range(16, 400, 2))) == 104
+    # A sheet of identical frames repeats exactly a frame apart, which beats a
+    # row apart; the row is still the answer.
+    frames = picture_rows(52, 10) * 6
+    assert detect_row_stride(frames, list(range(8, 1000))) == 52
+
+
+def test_detect_row_stride_never_proposes_more_than_the_data_holds() -> None:
+    # Three 52-byte rows: 104 would line up too, but two of its rows do not fit.
+    data = picture_rows(52, 3)
+    assert detect_row_stride(data, [52, 104, 156]) is None  # one candidate left
+    assert detect_row_stride(data, [20, 52, 104, 156]) == 52
+
+
+def test_detect_row_stride_declines_when_no_stride_stands_out() -> None:
+    strides = list(range(8, 200))
+    assert detect_row_stride(bytes(4096), strides) is None  # flat: all perfect
+    noise = random.Random(0).randbytes(4096)
+    assert detect_row_stride(noise, strides) is None

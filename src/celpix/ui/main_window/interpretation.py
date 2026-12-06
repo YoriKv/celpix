@@ -674,6 +674,16 @@ class InterpretationMixin(_Host):
             "tiles to the largest size that divides it and sets Cols\n"
             "No effect on codecs with a fixed tile size",
         )
+        # Beside the spin because it only ever fills it in: the guess lands as
+        # an ordinary width, one the user can step off again by hand.
+        self._detect_bitmap_width_button = QPushButton("Detect")
+        self._detect_bitmap_width_button.setToolTip(
+            "Guess the bitmap width from the data (2D only)\n"
+            "Tries each width from the start of the view\n"
+            "and keeps the one whose pixel rows line up best"
+        )
+        self._detect_bitmap_width_button.clicked.connect(self._detect_bitmap_width)
+        arrange.addWidget(self._detect_bitmap_width_button)
         # The default view is Linear (the first preset), so start with the block
         # controls locked until Custom is picked.
         self._apply_pattern_lock()

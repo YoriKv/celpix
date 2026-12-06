@@ -27,9 +27,9 @@ through the pipeline. New emulators are added by appending to :data:`STATE_FORMA
 
 Scope note: these read the *console* palette RAM, which only some machines have.
 Game Boy Color states carry a palette (the original monochrome DMG has none, so a
-DMG state is reported as unsupported). Master System and Game Gear states are
-read from Mesen; Mega Drive states are read from Genesis Plus GX, whose SMS/Game
-Gear state has a different layout and is not.
+DMG state is reported as unsupported). Master System, Game Gear and PC Engine
+states are read from Mesen; Mega Drive states are read from Genesis Plus GX,
+whose SMS/Game Gear state has a different layout and is not.
 """
 
 from __future__ import annotations
@@ -50,19 +50,22 @@ _BGR555_BE_PRESET = "preset.palette.bgr555-be"
 _GENESIS_PRESET = "preset.palette.genesis-9bpp"
 _SMS_PRESET = "preset.palette.sms-6bpp"
 _GG_PRESET = "preset.palette.gg-12bpp"
+_PCE_PRESET = "preset.palette.pce-grb333"
 
 # Native palette sizes (in colors). NES PPU palette RAM is 32 one-byte
 # master-palette indices; SNES CGRAM is 256 BGR555 colors; the GBC has 8 BG + 8
 # OBJ palettes of 4 colors (64 total); the GBA has 256 BG + 256 OBJ (512 total);
 # Genesis VDP CRAM is 64 9-bit colors (four 16-color palettes); Master System
 # and Game Gear CRAM are both 32 colors (background + sprite palette), one byte
-# each on the SMS and a 12-bit word each on the Game Gear.
+# each on the SMS and a 12-bit word each on the Game Gear. The PC Engine VCE
+# holds 512 9-bit colors: 256 background then 256 sprite (32 palettes of 16).
 _NES_ENTRIES = 32
 _SNES_ENTRIES = 256
 _GBC_ENTRIES = 64
 _GBA_ENTRIES = 512
 _GENESIS_ENTRIES = 64
 _SMS_ENTRIES = 32
+_PCE_ENTRIES = 512
 
 
 class StateError(Exception):
@@ -246,7 +249,7 @@ def _snes9x_block(raw: bytes, name: bytes) -> bytes | None:
     return None
 
 
-# --- Mesen / MesenCE (NES, SNES, Game Boy Color) ---------------------------
+# --- Mesen / MesenCE (NES, SNES, GBC, SMS/GG, PC Engine) -------------------
 #
 # A Mesen ".mss" state is a "MSS" header (emu + format versions, console type, a
 # zlib-compressed screenshot, the ROM name) followed by the serialized machine.
@@ -259,6 +262,7 @@ def _snes9x_block(raw: bytes, name: bytes) -> bytes | None:
 
 # ConsoleType enum order in the Mesen source; index by the header's console id.
 _MESEN_CONSOLES = ("SNES", "Game Boy", "NES", "PC Engine", "SMS", "GBA", "WonderSwan")
+_MESEN_PCE = 3
 _MESEN_SMS = 4
 
 # Each CGB palette record is 8 palettes * 4 colors * 2 bytes.
@@ -343,12 +347,20 @@ def _mesen_palette(blob: bytes, console: int, rom_name: bytes) -> PaletteRegion:
                 "Color states do (the original DMG has no palette RAM)."
             )
         return PaletteRegion(_GBC_ENTRIES, _BGR555_PRESET, data=bg + obj)
+    if console == _MESEN_PCE:
+        # The VCE's 512 words, little-endian, each 9-bit GRB packed into the low
+        # bits. A SuperGrafx runs two VDCs but still one VCE, so this record is
+        # its whole palette too.
+        pram = _mesen_record(blob, b"paletteram", _PCE_ENTRIES * 2)
+        if pram is None:
+            raise StateError("Mesen PC Engine state: no VCE palette RAM record found.")
+        return PaletteRegion(_PCE_ENTRIES, _PCE_PRESET, data=pram)
     if console == _MESEN_SMS:
         return _mesen_sms_palette(blob, rom_name)
     name = _MESEN_CONSOLES[console] if console < len(_MESEN_CONSOLES) else "?"
     raise StateError(
-        f"Mesen {name} state: only NES, SNES, Game Boy Color, Master System and "
-        "Game Gear states are supported."
+        f"Mesen {name} state: only NES, SNES, Game Boy Color, Master System, "
+        "Game Gear and PC Engine states are supported."
     )
 
 
@@ -545,7 +557,7 @@ STATE_FORMATS: tuple[StateFormat, ...] = (
     StateFormat(
         "mesen",
         "Mesen",
-        "NES / SNES / Game Boy Color / Master System / Game Gear",
+        "NES / SNES / Game Boy Color / Master System / Game Gear / PC Engine",
         _locate_mesen,
     ),
     StateFormat("fceux", "FCEUX", "NES", _locate_fceux),

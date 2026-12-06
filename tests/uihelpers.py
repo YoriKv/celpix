@@ -275,3 +275,15 @@ def _bound_to_slice(qtbot, tmp_path, monkeypatch, cells, *, tile_offset=0x400):
     tilemap.tile_source = TileSource(mode=TileMode.ENTRY, entry=sliced)
     window._reload_tilemap(tilemap)
     return window, tilemap, sliced
+
+
+def picture_rows(width: int, height: int) -> bytes:
+    """One byte a pixel of something row-coherent: each row is the one above
+    with a few pixels changed, which is the property a bitmap width is found by."""
+    row = [(x * 37 + 11) % 16 for x in range(width)]
+    out = bytearray()
+    for y in range(height):
+        for k in range(3):
+            row[(y * 17 + k * 23) % width] = (y * 5 + k) % 16
+        out += bytes(row)
+    return bytes(out)

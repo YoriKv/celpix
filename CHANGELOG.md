@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.24 - unreleased
+
+- Detect button beside Bitmap Width guesses a 2D bitmap's width using heuristics
+
 ## v1.2.23 - 2026-11-28
 
 - Better UI for editing palette row of tilemaps

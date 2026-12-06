@@ -23,7 +23,15 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtWidgets import QWidget
 
-from celpix.core.arrangement import ArrangementPreset, arrangement_preset_for
+from celpix.core.arrangement import (
+    STRIDE_MIN_ROWS,
+    ArrangementPreset,
+    arrangement_preset_for,
+    detect_row_stride,
+    has_2d_reading,
+)
+from celpix.core.errors import PipelineError
+from celpix.pipeline import pipeline
 from celpix.ui.undo_commands import ArrangementCommand, ArrangementState
 from celpix.ui.widgets import select_combo_data, signals_blocked
 
@@ -34,6 +42,14 @@ if TYPE_CHECKING:
     from celpix.ui.main_window.window import MainWindow as _Host
 else:
     _Host = object
+
+
+# The widths Detect tries. The floor is where a horizontal neighbour stops
+# passing for the row below; the ceiling is past any picture these formats hold.
+DETECT_MIN_WIDTH = 8
+DETECT_MAX_WIDTH = 2048
+# Bytes scored, from the view's origin.
+DETECT_WINDOW = 0x10000
 
 
 class ArrangementMixin(_Host):
@@ -294,6 +310,67 @@ class ArrangementMixin(_Host):
             f"{width // tile_w} columns"
         )
 
+    def _bitmap_row_strides(self, limit: int) -> dict[int, int]:
+        """Byte stride of one bitmap row → the narrowest width that reads at it.
+
+        Asked of the codec a width at a time rather than computed from a bit
+        depth, because what a width does is the codec's answer: it re-cuts to a
+        tile that divides the width, or keeps its own, and a width its tiles
+        cannot span has no stride at all (:meth:`_bitmap_width_note`'s "no
+        effect"). Widths narrower than :data:`DETECT_MIN_WIDTH` are left out —
+        a few pixels along the same row match nearly as well as the row below,
+        so they would win on any picture.
+
+        ``limit`` is how many bytes there are to read rows from. A width is
+        offered only while :data:`~celpix.core.arrangement.STRIDE_MIN_ROWS` of
+        its rows fit inside them, so a small file or slice is never read as a
+        bitmap wider than it has the bytes for.
+        """
+        assert self._doc is not None
+        cfg = self._doc.pixel_config
+        strides: dict[int, int] = {}
+        for width in range(DETECT_MIN_WIDTH, DETECT_MAX_WIDTH + 1):
+            try:
+                tile_bytes, tile_w, tile_h = pipeline.pixel_geometry(
+                    cfg, self._registry, width
+                )
+            except PipelineError:
+                continue
+            if width % tile_w or not has_2d_reading(tile_bytes, tile_h):
+                continue
+            stride = width // tile_w * (tile_bytes // tile_h)
+            if stride * STRIDE_MIN_ROWS > limit:
+                # Strides only grow with the width, give or take a re-cut, so
+                # nothing much past here fits either; the scorer drops the rest.
+                continue
+            strides.setdefault(stride, width)
+        return strides
+
+    def _detect_bitmap_width(self) -> None:
+        """Set the bitmap width to the one the bytes in view line up at.
+
+        Scored from the view's origin, since that is where the user has put the
+        start of the picture, and over a bounded window: a file is often several
+        pictures of different widths, and the one at the origin should not be
+        outvoted by whatever follows it. The window is cut from the entry's own
+        bytes, so it ends where the file or slice does. The pick lands through
+        the spin, so it is the same undo step a typed width is.
+        """
+        doc = self._doc
+        if doc is None or not self._two_d.isChecked():
+            return
+        start = self._byte_position()
+        window = bytes(doc.pixel_data[start : start + DETECT_WINDOW])
+        strides = self._bitmap_row_strides(len(window))
+        stride = detect_row_stride(window, list(strides))
+        if stride is None:
+            self.statusBar().showMessage(
+                "Bitmap width not detected - no width lines the rows up"
+            )
+            return
+        self._bitmap_width.setValue(strides[stride])
+        self.statusBar().showMessage(f"Detected: {self._bitmap_width_note()}")
+
     def _settle_bitmap_width_and_columns(self) -> None:
         """Gate the width, and point Cols at it while it is in force.
 
@@ -316,6 +393,7 @@ class ArrangementMixin(_Host):
         having to remember to.
         """
         self._bitmap_width.setEnabled(self._two_d.isChecked())
+        self._detect_bitmap_width_button.setEnabled(self._two_d.isChecked())
         self._refresh_tile_size()
         width = self._effective_bitmap_width()
         tile_w = self._pixel_tile_size()[0]

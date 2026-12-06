@@ -11,6 +11,7 @@ from uihelpers import (
     _pattern_name,
     _select_2d_pattern,
     _select_address_format,
+    picture_rows,
 )
 
 
@@ -611,6 +612,30 @@ def test_theme_menu_repaints_the_app_and_persists(qtbot) -> None:
         # expects to find it.
         apply_theme(Theme.LIGHT)
     assert surface_lightness() == light
+
+
+def test_detect_sets_the_bitmap_width_as_one_undo_step(qtbot, tmp_path) -> None:
+    # A 52-px-wide 8bpp bitmap: no 8-px tile spans it, so the pick has to come
+    # back through the codec's own re-cut (4x4) for the stride to be right.
+    px = tmp_path / "bitmap.bin"
+    px.write_bytes(picture_rows(52, 60))
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._load_pixel(str(px))
+    window._pixel_preset.setCurrentIndex(
+        window._pixel_preset.findData("preset.pixel.8bpp-linear")
+    )
+    assert not window._detect_bitmap_width_button.isEnabled()  # needs 2D
+    _select_2d_pattern(window)
+
+    window._detect_bitmap_width_button.click()
+    assert window._bitmap_width.value() == 52
+    assert window._canvas._image.width() == 52
+    assert window.statusBar().currentMessage().startswith("Detected")
+
+    window._undo_stack.undo()
+    assert window._bitmap_width.value() == 0
 
 
 def test_bitmap_width_recuts_tiles_and_derives_columns(qtbot, tmp_path) -> None:

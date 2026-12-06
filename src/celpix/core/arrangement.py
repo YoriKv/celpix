@@ -576,6 +576,63 @@ def bitmap_tile_sizes(bitmap_width: int, tile_width: int) -> list[int]:
     return [size for size in range(top, 0, -1) if bitmap_width % size == 0]
 
 
+# How much of the gap between the best score and the typical one a stride that
+# divides the best may give up and still be taken instead. A multiple of the true
+# stride lines rows up too, and wins outright on a sheet of animation frames,
+# where a frame resembles the next more than a row resembles the one below it.
+_STRIDE_DIVISOR_GAP = 0.15
+# How far below the typical stride the winner has to score to be believed. A
+# wrong stride compares unrelated pixels, so most candidates cluster at one
+# level; data with no rows in it at all (compressed bytes, code) never leaves it.
+_STRIDE_CONFIDENCE = 0.8
+# Rows a stride must repeat over to be scored at all: one to compare, one to
+# compare it with. Nothing wider than half the data is ever proposed.
+STRIDE_MIN_ROWS = 2
+
+
+def detect_row_stride(data: bytes, strides: list[int]) -> int | None:
+    """The byte stride among ``strides`` that ``data`` reads as bitmap rows at.
+
+    A picture's rows resemble the row above them, so at the right stride a byte
+    mostly equals the byte one stride on, and at a wrong one it is compared with
+    an unrelated pixel. Each candidate is scored by the fraction of **nibbles**
+    that differ from their partner. Equality, not distance, because the bytes
+    may be palette indices, where neighbouring values are unrelated colours; a
+    nibble, because that is the pixel of a 4bpp row and a channel of a 16-bit
+    colour, and at a whole byte either one has to match twice over to count.
+
+    The lowest score wins, unless a stride that **divides** it scores nearly as
+    well (:data:`_STRIDE_DIVISOR_GAP`), in which case the shortest such does.
+    Only divisors are considered: one pixel short of the true width compares a
+    pixel with its diagonal neighbour and scores close behind it on any picture.
+
+    None when nothing stands out: a flat buffer, where every stride is perfect,
+    or one where the best is no better than the rest. Strides too long to repeat
+    :data:`STRIDE_MIN_ROWS` times in ``data`` are not scored.
+    """
+    scores: dict[int, float] = {}
+    for stride in sorted(set(strides)):
+        span = len(data) - stride
+        if stride <= 0 or stride * STRIDE_MIN_ROWS > len(data):
+            continue
+        # XOR as two big integers, then count the zero digits of the result in
+        # hex: the comparison runs once per candidate over the whole window, and
+        # this keeps every nibble of it out of the interpreter.
+        mixed = int.from_bytes(data[:span], "little") ^ int.from_bytes(
+            data[stride:], "little"
+        )
+        scores[stride] = 1 - f"{mixed:0{2 * span}x}".count("0") / (2 * span)
+    if len(scores) < 2:
+        return None
+    ranked = sorted(scores.values())
+    best, typical = ranked[0], ranked[len(ranked) // 2]
+    if best >= typical * _STRIDE_CONFIDENCE:
+        return None
+    winner = min(scores, key=lambda stride: (scores[stride], stride))
+    limit = best + (typical - best) * _STRIDE_DIVISOR_GAP
+    return next(s for s in scores if winner % s == 0 and scores[s] <= limit)
+
+
 def has_2d_reading(bytes_per_tile: int, tile_height: int) -> bool:
     """Whether this geometry can be read as a wide bitmap at all.
 

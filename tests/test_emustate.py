@@ -238,6 +238,18 @@ def test_mesen_sg1000_state_has_no_palette_ram_to_read() -> None:
         emustate.locate_palette(_mesen_state(console=4, records=records, rom=b"x.sg"))
 
 
+def test_mesen_pc_engine_reads_the_whole_vce_palette() -> None:
+    # 512 little-endian words (256 BG + 256 sprite). The SMS core's record shares
+    # the key at a different size, so the size is what selects the VCE's.
+    vce = bytes(i & 0xFF for i in range(1024))
+    records = _mesen_records((b"vdc.vram", b"\x00" * 64), (b"vce.paletteRam", vce))
+    _, region = emustate.locate_palette(
+        _mesen_state(console=3, records=records, rom=b"Bomberman '94 (JP).chd")
+    )
+    assert (region.count, region.preset_id) == (512, "preset.palette.pce-grb333")
+    assert region.data == vce
+
+
 def test_mesen_handles_uncompressed_blob_and_legacy_header() -> None:
     cgram = _cgram_bytes(_CGRAM_COLORS)
     records = _mesen_records((b"ppu.cgram", cgram))
