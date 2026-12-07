@@ -109,7 +109,8 @@ class SubspriteWindow(ToolWindow):
             DEFAULT_ZOOM,
             self._panel.set_zoom,
             "Sheet magnification (Ctrl+Scroll over the sheet)\n"
-            "Independent of the main view. Space+drag pans",
+            "Independent of the main view.\n"
+            "Space+drag or middle-drag pans",
         )
         self._panel.set_zoom(DEFAULT_ZOOM)
         # The backing around the sheet zooms with it: a short object laid 8 across

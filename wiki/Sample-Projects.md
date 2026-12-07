@@ -4,6 +4,7 @@
 
 - [Tactics Ogre: The Knight of Lodis (USA)](#tactics-ogre-the-knight-of-lodis-usa)
 - [Super Mario Bros. (World)](#super-mario-bros-world)
+- [Zatch Bell! Electric Arena (USA)](#zatch-bell-electric-arena-usa)
 
 ## [Tactics Ogre: The Knight of Lodis (USA)](https://github.com/YoriKv/celpix/tree/main/sample-project-public/gba-tactics-ogre)
 
@@ -45,3 +46,26 @@ which palette it uses are all decided by the game's drawing code.
 | Editing | In **Edit Subsprites**, pick a piece and change its tile. That writes the one ROM byte the tile came from, and every piece drawn from that byte follows. Positions, flips and palettes are decided by the game's code, so they can't be changed. Pixels are edited on the sprite pattern table. |
 | Tiles | Three sheets from the CHR ROM: the 256 sprite tiles, the font (background tiles `$00`-`$2F`) and the level tiles (`$30`-`$EB`). |
 | Palettes | Ten screen palettes, each a [composite](VRAM-Windows) of the ROM's own palette bytes: an area's palette list, its backdrop colour and the player's colours. Changing a colour writes it back to the table it came from. |
+
+## [Zatch Bell! Electric Arena (USA)](https://github.com/YoriKv/celpix/tree/main/sample-project-public/zatchbell)
+
+[![Zatch Bell! Electric Arena (USA)](https://raw.githubusercontent.com/YoriKv/celpix/main/sample-project-public/zatchbell/screenshot.png)](https://github.com/YoriKv/celpix/tree/main/sample-project-public/zatchbell)
+
+**Project folder:** [`sample-project-public/zatchbell`](https://github.com/YoriKv/celpix/tree/main/sample-project-public/zatchbell)
+
+All 26 fighters as [sprite maps](Sprites), with their 2,408 frames, the game's
+own animations and both palettes of each fighter.
+
+The game streams its fighter art. Each frame owns a block of tiles in the ROM,
+which is copied to the sprite tiles when the frame changes, so a frame's tile
+numbers start again at 0.
+
+| Part | How it works |
+| --- | --- |
+| Fighters | A project plugin, `plugins/tilemap/zatch_fighter.py`, reads the game's frame table. Each frame is a list of sprite pieces stored the way the console's sprite attributes are: a position, a shape and a first tile. |
+| One bank, several fighters | 21 art banks serve the 26 fighters. Fighters 17 and 23 draw Zatch's art, 20 Sherry's, 21 Brago's and 22 Kiyo's, each with palettes and animations of its own. |
+| Animations | Each fighter has a table of 117 animations, and that table is the entry. **View ▸ Animation…** plays them. A step is a frame number and how long it shows. Animations the fighter doesn't use point at the first one. |
+| The bank | The frame table, the piece lists and the animation steps aren't slices. The plugin reads them from a ROM range bound as an input ([Plugin Inputs](Plugin-Inputs)). |
+| Editing | Pixels are edited on a fighter's art entry, which is raw GBA 4bpp. The frames are read-only: where the pieces go can't be changed. |
+| Palettes | Each fighter has two 16-colour BGR555 palettes side by side in the ROM, the normal colours and the alternate. An entry reads them by offset, so **Palette Row** 1 shows the alternate. |
+| Names | The ROM doesn't name its fighters. Entries carry a name where the art makes it clear and a number alone where it doesn't. |

@@ -3,7 +3,8 @@
 The canvas, the tile source sheet, the font alphabet's sheet, the subsprite
 sheet and the animation frame all magnify pixel art inside a scroll area, and a
 user who learns the gestures on one expects them on the others: Ctrl+wheel
-zooms on the pixel under the pointer, a held space bar arms a drag that pans.
+zooms on the pixel under the pointer, a held space bar arms a drag that pans,
+and a middle-button drag pans with nothing held.
 What each surface does *with* the gestures differs — each reports to its own
 controller — but the mechanics are the same down to the reason for every line,
 so they live here (:class:`PanZoomSurface`, and the helpers that wire a surface
@@ -134,7 +135,7 @@ def _set_cursor(widget: QWidget, shape: Qt.CursorShape | None) -> None:
 
 
 class PanZoomSurface:
-    """Space-drag panning and Ctrl+wheel zooming, for a widget in a scroll area.
+    """Drag panning and Ctrl+wheel zooming, for a widget in a scroll area.
 
     The four surfaces that magnify pixel art inside a scroll area — the canvas,
     the tile source sheet, the font alphabet's sheet, the animation frame — all
@@ -148,6 +149,10 @@ class PanZoomSurface:
     ``_pan_active`` is the space bar held — a pan is *armed*, and the open hand
     says so — while ``_panning`` is a drag actually under way. Disarming has to
     end a drag in progress, because the key can come up mid-drag.
+
+    The **middle button** pans with nothing armed: the same drag, begun by a
+    press no surface gives another meaning, so it is there without a key. It is
+    the one drag disarming leaves alone — it never depended on the key.
 
     Mixed in **before** the Qt base (``class Canvas(PanZoomSurface, QWidget)``).
     The three mouse handlers are helpers returning "I took this event" rather
@@ -177,6 +182,12 @@ class PanZoomSurface:
 
     _pan_active = False
     _panning = False
+    #: The button holding the drag under way — left under the space bar, or the
+    #: middle one on its own.
+    _pan_button = Qt.MouseButton.NoButton
+    #: Buttons pressed during a pan, whose press no handler saw and whose
+    #: release therefore none may see either (:meth:`_pan_press`).
+    _pan_swallowed = Qt.MouseButton.NoButton
     _pan_last = QPointF()
     #: The scroll viewport this surface has claimed as its own backing, if it has
     #: (:meth:`claim_background`) — the one other widget the gestures answer over.
@@ -453,15 +464,17 @@ class PanZoomSurface:
     def set_pan_mode(self, on: bool) -> None:
         """Arm/disarm space-drag panning (the window drives this off the space key).
 
-        Arming shows the open hand; disarming ends any pan drag in progress, the
-        space key being free to come up mid-drag. Panning is modal over the
-        mouse — while armed a press pans instead of selecting or painting.
+        Arming shows the open hand; disarming ends the left-button pan drag in
+        progress, the space key being free to come up mid-drag. Panning is modal
+        over the mouse — while armed a press pans instead of selecting or
+        painting. A middle-button drag is not this mode's and outlives it.
         """
         if self._pan_active == on:
             return
         self._pan_active = on
-        if not on:
+        if not on and self._pan_button != Qt.MouseButton.MiddleButton:
             self._panning = False
+            self._pan_button = Qt.MouseButton.NoButton
         self._apply_cursor()
 
     def _pan_cursor(self) -> Qt.CursorShape | None:
@@ -498,14 +511,31 @@ class PanZoomSurface:
             _set_cursor(self._backing, hand)
 
     def _pan_press(self, event) -> bool:  # noqa: ANN001 — Qt event
-        """Begin a pan drag if one is armed; True when the press was taken.
+        """Begin a pan drag if this press is one; True when the press was taken.
 
-        Called first in every surface's ``mousePressEvent``, so an armed pan wins
-        over selecting, painting and picking alike.
+        Called first in every surface's ``mousePressEvent``, so a pan wins over
+        selecting, painting and picking alike. Two presses begin one: the left
+        button while a pan is armed, and the middle button at any time.
+
+        The middle button stands down while **another button is held** — a
+        stroke or a selection is under way, and taking its moves from it would
+        strand it half-made. The reverse case is swallowed whole: a button
+        pressed *during* a pan is no gesture of its own (its moves would all go
+        to the pan), so neither its press nor its release reaches the surface.
         """
-        if not (self._pan_active and event.button() == Qt.MouseButton.LeftButton):
+        button = event.button()
+        if self._panning:
+            self._pan_swallowed |= button
+            event.accept()
+            return True
+        if button == Qt.MouseButton.MiddleButton:
+            if event.buttons() != Qt.MouseButton.MiddleButton:
+                return False
+        elif not (self._pan_active and button == Qt.MouseButton.LeftButton):
             return False
         self._panning = True
+        self._pan_button = button
+        self._pan_swallowed = Qt.MouseButton.NoButton
         self._pan_last = event.globalPosition()
         self._apply_cursor()
         event.accept()
@@ -514,6 +544,12 @@ class PanZoomSurface:
     def _pan_move(self, event) -> bool:  # noqa: ANN001 — Qt event
         """Report the drag's delta if a pan is under way; True when taken."""
         if not self._panning:
+            return False
+        if not event.buttons() & self._pan_button:
+            # The release went somewhere else — a window raised mid-drag takes
+            # it. A middle drag has no key coming up to end it, so without this
+            # the surface would pan under a pointer holding nothing.
+            self._pan_end()
             return False
         # Global position, not widget-local: the widget shifts under the cursor
         # as the view scrolls, which would feed back into a widget-local delta.
@@ -526,12 +562,23 @@ class PanZoomSurface:
 
     def _pan_release(self, event) -> bool:  # noqa: ANN001 — Qt event
         """End a pan drag; True when the release was taken."""
-        if not (self._panning and event.button() == Qt.MouseButton.LeftButton):
+        button = event.button()
+        if self._pan_swallowed & button:
+            # Checked even after the pan has ended: the swallowed button can
+            # be the last one to come up.
+            self._pan_swallowed &= ~button
+            event.accept()
+            return True
+        if not (self._panning and button == self._pan_button):
             return False
-        self._panning = False
-        self._apply_cursor()  # back to the open hand (space may still be held)
+        self._pan_end()  # back to the open hand if space is still held
         event.accept()
         return True
+
+    def _pan_end(self) -> None:
+        self._panning = False
+        self._pan_button = Qt.MouseButton.NoButton
+        self._apply_cursor()
 
     def _autoscroll_press(self, global_pos: QPointF) -> None:
         """Open a drag that may auto-scroll, measured from ``global_pos``."""
@@ -681,7 +728,7 @@ class PanZoomSurface:
         an inch to its right, which reads as the wheel zoom being broken rather
         than as a target having been missed. The **grey is the surface** as far
         as a user is concerned, so both gestures answer out there — a Ctrl+wheel
-        zooms and an armed space-drag pans — and a click focuses, which is what
+        zooms and a pan drag pans — and a click focuses, which is what
         puts the keys that address this sheet (Shift+Left/Right for its width,
         the arrows for its pick) on it.
 
@@ -747,7 +794,7 @@ class PanOnlyMouse:
     """The mouse handlers of a surface whose only mouse gesture is the pan.
 
     A sheet that shows rather than edits — the subsprite sheet, the animation
-    frame — answers the space-drag and nothing else, so its three handlers are
+    frame — answers the pan drag and nothing else, so its three handlers are
     :class:`PanZoomSurface`'s helpers with the widget's own behaviour behind
     them. Mixed in before the surface (``class Frame(PanOnlyMouse,
     PanZoomSurface, QWidget)``).
@@ -774,7 +821,7 @@ def _edge(value: float) -> int:
 
 
 def pan_scroll_area(scroll: QScrollArea, dx: int, dy: int) -> None:
-    """Shift ``scroll`` by a space-drag delta (logical pixels).
+    """Shift ``scroll`` by a pan drag's delta (logical pixels).
 
     The bars clamp to the content, so a pan can never push the picture off
     screen, and is a no-op while the view already fits the viewport — which is
@@ -860,7 +907,7 @@ def mount_surface(
 ) -> QScrollArea:
     """``surface`` in a scroll area of its own, with both gestures wired.
 
-    The space-drag pans the area (:func:`pan_scroll_area`); a Ctrl+wheel steps
+    A pan drag moves the area (:func:`pan_scroll_area`); a Ctrl+wheel steps
     ``spin`` anchored on the pointer (:func:`wheel_zoom`), and a surface without
     one wires its own zoom. The backing around the surface is claimed as part of
     it (:meth:`PanZoomSurface.claim_background`): a sheet is usually smaller

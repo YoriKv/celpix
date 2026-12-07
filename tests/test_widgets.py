@@ -428,6 +428,89 @@ def test_a_pan_drag_started_on_the_claimed_backing_moves_the_view(qtbot) -> None
     assert viewport.cursor().shape() == Qt.CursorShape.OpenHandCursor
 
 
+def test_a_middle_button_drag_pans_unarmed_and_owns_the_mouse_meanwhile(qtbot) -> None:
+    # The middle button pans with no space held, through the one path every
+    # surface's handlers call first. What can go wrong is at its edges: a button
+    # pressed mid-pan must reach the surface neither as a press nor as a release
+    # (it would start a stroke the pan then starves of moves), and a middle press
+    # under a drag already going must leave that drag alone.
+    from PySide6.QtCore import QEvent, QPointF, Qt, Signal
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QWidget
+
+    from celpix.ui.panzoom import PanOnlyMouse, PanZoomSurface
+
+    seen: list[tuple[str, Qt.MouseButton]] = []
+
+    class Base(QWidget):
+        def mousePressEvent(self, event) -> None:  # noqa: ANN001
+            seen.append(("press", event.button()))
+
+        def mouseReleaseEvent(self, event) -> None:  # noqa: ANN001
+            seen.append(("release", event.button()))
+
+    class Surface(PanOnlyMouse, PanZoomSurface, Base):
+        zoom_requested = Signal(int, object)
+        pan_requested = Signal(int, int)
+
+    surface = Surface()
+    qtbot.addWidget(surface)
+    moved: list[tuple[int, int]] = []
+    surface.pan_requested.connect(lambda dx, dy: moved.append((dx, dy)))
+    left, middle = Qt.MouseButton.LeftButton, Qt.MouseButton.MiddleButton
+    none = Qt.MouseButton.NoButton
+    press, move, release = (
+        QEvent.Type.MouseButtonPress,
+        QEvent.Type.MouseMove,
+        QEvent.Type.MouseButtonRelease,
+    )
+
+    def send(kind, x, button, buttons) -> None:
+        event = QMouseEvent(
+            kind,
+            QPointF(x, 0),
+            QPointF(x, 0),
+            button,
+            buttons,
+            Qt.KeyboardModifier.NoModifier,
+        )
+        {
+            press: surface.mousePressEvent,
+            move: surface.mouseMoveEvent,
+            release: surface.mouseReleaseEvent,
+        }[kind](event)
+
+    send(press, 0, middle, middle)
+    assert surface.cursor().shape() == Qt.CursorShape.ClosedHandCursor
+    send(move, 10, none, middle)
+    # A left click in the middle of it: swallowed whole, and the pan carries on.
+    send(press, 10, left, middle | left)
+    send(release, 10, left, middle)
+    surface.set_pan_mode(True)
+    surface.set_pan_mode(False)  # nor is it the space bar's drag to end
+    send(move, 25, none, middle)
+    send(release, 25, middle, none)
+    send(move, 60, none, none)  # over: nothing more
+    assert moved == [(10, 0), (15, 0)]
+    assert seen == []
+    assert surface.cursor().shape() == Qt.CursorShape.ArrowCursor
+
+    # Under a left drag already going, the middle press is not a pan.
+    send(press, 0, left, left)
+    send(press, 0, middle, left | middle)
+    send(move, 30, none, left | middle)
+    assert moved == [(10, 0), (15, 0)]
+    assert seen == [("press", left), ("press", middle)]
+
+    # A pan whose release never arrives ends on the first move without the button.
+    send(release, 30, middle, left)
+    send(release, 30, left, none)
+    send(press, 0, middle, middle)
+    send(move, 40, none, none)
+    send(move, 80, none, middle)
+    assert moved == [(10, 0), (15, 0)]
+
+
 def test_pixel_aspect_popup_offers_the_presets_and_keeps_an_unlisted_ratio(
     qtbot,
 ) -> None:

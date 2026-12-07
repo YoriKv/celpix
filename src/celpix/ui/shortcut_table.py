@@ -52,7 +52,7 @@ Section = tuple[str, list[tuple[str, str]]]
 # pixel editing, Rearrange and Edit Tiles, and which one it is right now is the
 # question this section exists to answer.
 CANVAS_GESTURES: tuple[tuple[str, str], ...] = (
-    ("Pan the view", "Hold Space + drag"),
+    ("Pan the view", "Hold Space + drag / Middle-drag"),
     ("Select a range of tiles (tile mode)", "Drag"),
     ("Actions for the selection (tile mode)", "Right-click"),
     ("Square selection (Select tool)", "Shift + drag"),
@@ -108,7 +108,7 @@ PANEL_KEYS: tuple[tuple[str, str], ...] = (
     ("Retile the picked pieces (Tile Source, Edit Subsprites)", "Click a tile"),
     ("Sweep tiles as one stamp (Tile Source)", "Right-drag"),
     ("Tile Source columns", "Shift+Left / Shift+Right"),
-    ("Zoom / pan the tile sheet", "Ctrl + Scroll / Space + drag"),
+    ("Zoom / pan the tile sheet", "Ctrl + Scroll / Space + drag or Middle-drag"),
     ("Extend the Files selection", "Shift+click / Shift+Up / Shift+Down"),
     ("Add or drop one Files row", "Ctrl+click"),
     ("Rename, jump to or apply a Files row", "Double-click"),
@@ -131,7 +131,7 @@ PANEL_KEYS: tuple[tuple[str, str], ...] = (
 # active one: the main window's app-wide filters are all gated on that.
 TOOL_WINDOW_KEYS: tuple[tuple[str, str], ...] = (
     ("Zoom the sheet", "Ctrl + Scroll"),
-    ("Pan the sheet", "Hold Space + drag"),
+    ("Pan the sheet", "Hold Space + drag / Middle-drag"),
     ("Sheet columns (Subsprites)", "Shift+Left / Shift+Right"),
     ("Step the tile pick (Font Alphabet)", "Arrow keys"),
     ("Edit the row's text (Font Alphabet)", "Enter"),

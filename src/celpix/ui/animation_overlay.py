@@ -224,7 +224,8 @@ class AnimationOverlay(ToolWindow):
             DEFAULT_ZOOM,
             self._frame.set_zoom,
             "Frame magnification (Ctrl+Scroll over the frame)\n"
-            "Independent of the main view. Space+drag pans",
+            "Independent of the main view.\n"
+            "Space+drag or middle-drag pans",
         )
         # A frame is small and the window is not, so most of what is on screen is
         # backing — and a zoom gesture that only answers over the sprite itself

@@ -1,0 +1,2634 @@
+{
+ "version": 8,
+ "current": 11,
+ "entries": [
+  {
+   "kind": "file",
+   "name": "Zatchbell! - Electric Arena (USA).gba",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 32,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "bookmark",
+   "name": "tables/animation tables — 26 pointers ($40CC44)",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "offset": 4246596,
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 4,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "bookmark",
+   "name": "tables/frame tables — 26 pointers ($40CCAC)",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "offset": 4246700,
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 4,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "bookmark",
+   "name": "tables/palette pairs — 26 x 2 pointers ($40CD14)",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "offset": 4246804,
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 4,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 00 / 22 Kiyo — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7787960,
+   "slice_length": 162240,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 159,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7966608
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 00 Kiyo — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7966608,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 00 Kiyo — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7970852,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 4
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7787960,
+      "length": 183828
+     },
+     "address": 142005688,
+     "frames": 142174096,
+     "count": 128
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7966608
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 22 Kiyo — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7966672,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 22 Kiyo — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7971320,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 4
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7787960,
+      "length": 183828
+     },
+     "address": 142005688,
+     "frames": 142174096,
+     "count": 128
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7966672
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 01 / 17 / 23 Zatch — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7369736,
+   "slice_length": 132768,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 130,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7522176
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 01 Zatch — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7522176,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 01 Zatch — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7530564,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 9
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7369736,
+      "length": 162232
+     },
+     "address": 141587464,
+     "frames": 141725344,
+     "count": 182
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7522176
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 17 Zatch — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7522240,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 17 Zatch — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7531032,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 9
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7369736,
+      "length": 162232
+     },
+     "address": 141587464,
+     "frames": 141725344,
+     "count": 182
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7522240
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 23 Zatch — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7522304,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 23 Zatch — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7531500,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 9
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7369736,
+      "length": 162232
+     },
+     "address": 141587464,
+     "frames": 141725344,
+     "count": 182
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7522304
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 02 / 20 Sherry — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5478560,
+   "slice_length": 194176,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 190,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 5692488
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 02 Sherry — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5692488,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 02 Sherry — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5697344,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 16
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5478560,
+      "length": 219720
+     },
+     "address": 139696288,
+     "frames": 139897336,
+     "count": 161
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5692488
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 20 Sherry — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5692552,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 20 Sherry — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5697812,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 16
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5478560,
+      "length": 219720
+     },
+     "address": 139696288,
+     "frames": 139897336,
+     "count": 161
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5692552
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 03 / 21 Brago — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6634128,
+   "slice_length": 132800,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 130,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6780224
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 03 Brago — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6780224,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 03 Brago — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6784528,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 21
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6634128,
+      "length": 151336
+     },
+     "address": 140851856,
+     "frames": 140988672,
+     "count": 116
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6780224
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 21 Brago — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6780288,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 21 Brago — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6784996,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 21
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6634128,
+      "length": 151336
+     },
+     "address": 140851856,
+     "frames": 140988672,
+     "count": 116
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6780288
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 04 Megumi — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7531968,
+   "slice_length": 106848,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 105,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7651168
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 04 Megumi — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7651168,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 04 Megumi — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7654412,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 26
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7531968,
+      "length": 122912
+     },
+     "address": 141749696,
+     "frames": 141860816,
+     "count": 101
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7651168
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 05 Kolulu — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7654880,
+   "slice_length": 113760,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 112,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7783936
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 05 Kolulu — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7783936,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 05 Kolulu — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7787492,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 29
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7654880,
+      "length": 133080
+     },
+     "address": 141872608,
+     "frames": 141991744,
+     "count": 124
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7783936
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 06 Lori — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7002208,
+   "slice_length": 156928,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 154,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7174760
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 06 Lori — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7174760,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 06 Lori — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7178520,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 32
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7002208,
+      "length": 176780
+     },
+     "address": 141219936,
+     "frames": 141382168,
+     "count": 129
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7174760
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 07 Tia — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7178988,
+   "slice_length": 83936,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 82,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7275524
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 07 Tia — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7275524,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 07 Tia — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7278984,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 35
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7178988,
+      "length": 100464
+     },
+     "address": 141396716,
+     "frames": 141483732,
+     "count": 119
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7275524
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 08 Folgore — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6291968,
+   "slice_length": 190112,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 186,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6498640
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 08 Folgore — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6498640,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 08 Folgore — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6503036,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 38
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6291968,
+      "length": 211536
+     },
+     "address": 140509696,
+     "frames": 140706128,
+     "count": 128
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6498640
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 09 Kanchome — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6198280,
+   "slice_length": 74976,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 74,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6286792
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 09 Kanchome — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6286792,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 09 Kanchome — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6291500,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 41
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6198280,
+      "length": 93688
+     },
+     "address": 140416008,
+     "frames": 140494840,
+     "count": 121
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6286792
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 10 Li-en — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5945628,
+   "slice_length": 157280,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 154,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6119796
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 10 Li-en — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6119796,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 10 Li-en — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6123952,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 44
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5945628,
+      "length": 178792
+     },
+     "address": 140163356,
+     "frames": 140327124,
+     "count": 130
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6119796
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 11 Wonrei — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5287640,
+   "slice_length": 169632,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 166,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 5474200
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 11 Wonrei — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5474200,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 11 Wonrei — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5478092,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 47
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5287640,
+      "length": 190920
+     },
+     "address": 139505368,
+     "frames": 139681608,
+     "count": 129
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5474200
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 12 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5093308,
+   "slice_length": 173472,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 170,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 5283460
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 12 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5283460,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 12 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5287172,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 50
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5093308,
+      "length": 194332
+     },
+     "address": 139311036,
+     "frames": 139490708,
+     "count": 131
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5283460
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 13 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6124420,
+   "slice_length": 59392,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 58,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6194484
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 13 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6194484,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 13 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6197812,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 53
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6124420,
+      "length": 73860
+     },
+     "address": 140342148,
+     "frames": 140404772,
+     "count": 93
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6194484
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 14 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6785464,
+   "slice_length": 196960,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 193,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6998208
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 14 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6998208,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 14 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7001740,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 56
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6785464,
+      "length": 216744
+     },
+     "address": 141003192,
+     "frames": 141206416,
+     "count": 119
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6998208
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 15 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5874132,
+   "slice_length": 57056,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 56,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 5941316
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 15 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5941316,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 15 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5945160,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 59
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5874132,
+      "length": 71496
+     },
+     "address": 140091860,
+     "frames": 140150404,
+     "count": 108
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5941316
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 16 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6503504,
+   "slice_length": 113568,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 111,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 6630008
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 16 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6630008,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 16 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 6633660,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 62
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 6503504,
+      "length": 130624
+     },
+     "address": 140721232,
+     "frames": 140839736,
+     "count": 100
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 6630008
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 18 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5698280,
+   "slice_length": 154656,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 152,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 5868968
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 18 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5868968,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 18 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 5873664,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 65
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 5698280,
+      "length": 175852
+     },
+     "address": 139916008,
+     "frames": 140076456,
+     "count": 128
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 5868968
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 19 Ponygon — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7279452,
+   "slice_length": 72608,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 71,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7364140
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 19 Ponygon — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7364140,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 19 Ponygon — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7369268,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 68
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7279452,
+      "length": 90284
+     },
+     "address": 141497180,
+     "frames": 141571788,
+     "count": 126
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7364140
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 24 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7971788,
+   "slice_length": 22528,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 22,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 7996156
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 24 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7996156,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 24 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7996412,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 71
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7971788,
+      "length": 25092
+     },
+     "address": 142189516,
+     "frames": 142212764,
+     "count": 14
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 7996156
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 25 — art",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 7996880,
+   "slice_length": 11232,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 32,
+    "rows": 11,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   },
+   "palette": {
+    "offset": 8010096
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 25 — palette",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 8010096,
+   "slice_length": 64,
+   "compression_id": "compression.none",
+   "session": {
+    "pixel_preset_id": "preset.pixel.view-as-palette",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "default",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 16,
+    "rows": 2,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0
+   }
+  },
+  {
+   "kind": "slice",
+   "name": "fighter 25 — animations",
+   "path": "Zatchbell! - Electric Arena (USA).gba",
+   "slice_offset": 8010448,
+   "slice_length": 468,
+   "compression_id": "compression.none",
+   "content_kind": "tilemap",
+   "palette_row_base": 0,
+   "tilemap_preset_id": "format.tilemap.zatch-fighter",
+   "tile_source": {
+    "mode": "entry",
+    "entry_index": 74
+   },
+   "inputs": {
+    "format.tilemap.zatch-fighter": {
+     "bank": {
+      "offset": 7996880,
+      "length": 14036
+     },
+     "address": 142214608,
+     "frames": 142226144,
+     "count": 21
+    }
+   },
+   "session": {
+    "pixel_preset_id": "preset.pixel.gba-4bpp",
+    "palette_preset_id": "preset.palette.bgr555",
+    "palette_mode": "offset",
+    "compression_id": "compression.none"
+   },
+   "view": {
+    "columns": 8,
+    "rows": 8,
+    "palette_row": 0,
+    "offset": 0,
+    "byte_nudge": 0,
+    "block_columns": 1,
+    "block_rows": 1,
+    "block_order": "row",
+    "two_dimensional": false,
+    "bitmap_width": 0,
+    "transparent_zero": true
+   },
+   "palette": {
+    "offset": 8010096
+   }
+  }
+ ]
+}

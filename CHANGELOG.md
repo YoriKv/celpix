@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.26 - unreleased
+
+- Added Middle-button drag pan in addition to space+drag
+
 ## v1.2.25 - 2026-12-06
 
 - Palette offset now has a full set of step buttons

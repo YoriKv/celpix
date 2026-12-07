@@ -336,7 +336,7 @@ class Canvas(PanZoomSurface, QWidget):
     stamp_pixel_area_picked = Signal(int, int, int, int)  # x0, y0, x1, y1 inclusive
     stamp_pixel_hovered = Signal(object)  # (x, y) | None, no button held
     stamp_pixel_cancelled = Signal()
-    # A space-drag pan step, in logical pixels: how far to shift the view. The
+    # A pan-drag step, in logical pixels: how far to shift the view. The
     # window feeds it to the scroll bars, which clamp it so the image can't be
     # dragged off screen. Emitted in either edit mode.
     pan_requested = Signal(int, int)  # dx, dy
@@ -1053,8 +1053,9 @@ class Canvas(PanZoomSurface, QWidget):
         )
 
     def mousePressEvent(self, event) -> None:  # noqa: ANN001 — Qt override
-        # Space-drag panning is modal: while armed a left press grabs the view and
-        # neither selects nor paints. Checked first so it wins over every gesture.
+        # Panning is modal: a left press while space is held, or a middle press
+        # at any time, grabs the view and neither selects nor paints. Checked
+        # first so it wins over every gesture.
         if self._pan_press(event):
             return
         # The color-editor eyedropper (armed from outside) samples a rendered
