@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.27 - unreleased
+## v1.2.27 - 2026-12-09
 
 - Added folders functionality to the Files list
 - A blank run in a composite view can now pad up to a set position
