@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.27 - unreleased
+
+- Added folders functionality to the Files list
+
 ## v1.2.26 - 2026-12-07
 
 - Added Middle-button drag pan in addition to space+drag

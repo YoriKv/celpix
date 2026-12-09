@@ -807,6 +807,14 @@ def test_menu_mnemonics_never_collide(qtbot, tmp_path, opened_menus) -> None:
     composite.session = window._seed_session(composite)
     composite.session.pixel_preset_id = "preset.pixel.view-as-palette"
     window._workspace.insert(composite, len(window._workspace.entries))
+    # A folder of a file's children, holding the slice: the entry menus then
+    # carry Move to Folder with rows in it, and the folder row has its own menu.
+    from celpix.project.workspace import EntryKind
+
+    file_entry = window._workspace.find_file(str(px))
+    folder = window._workspace.add_folder("cuts", anchor=file_entry)
+    window._workspace.move_rows([cut], folder, None)
+    window._files_panel.reconcile()
 
     found: list[str] = []
     for action in window.menuBar().actions():
@@ -819,17 +827,20 @@ def test_menu_mnemonics_never_collide(qtbot, tmp_path, opened_menus) -> None:
 
     def visit(item) -> None:
         entry = item.data(0, Qt.ItemDataRole.UserRole)
-        if entry is not None and entry.kind not in kinds:
-            kinds.add(entry.kind)
+        key = entry.kind if entry is not None else item.text(0)
+        if key not in kinds:
+            kinds.add(key)
             window._files_panel._show_menu(tree.visualItemRect(item).center())
-            found.extend(clashes(opened_menus[-1], f"files:{entry.kind.name}"))
+            found.extend(clashes(opened_menus[-1], f"files:{key}"))
         for i in range(item.childCount()):
             visit(item.child(i))
 
     for i in range(tree.topLevelItemCount()):
         visit(tree.topLevelItem(i))
-    # file, slice, palette, bookmark, composite - all five covered
-    assert len(kinds) == 5
+    # file, slice, palette, bookmark, composite - all five covered - and the
+    # menus of a folder row and of each heading
+    assert {k for k in kinds if isinstance(k, EntryKind)} == set(EntryKind)
+    assert "cuts" in kinds and "Pixels" in kinds
 
     window._show_canvas_menu(QPoint(4, 4))
     found += clashes(opened_menus[-1], "canvas")

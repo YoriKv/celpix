@@ -115,6 +115,7 @@ PANEL_KEYS: tuple[tuple[str, str], ...] = (
     ("Reorder the selected Files rows", "Drag, or Alt+Up / Alt+Down"),
     ("Cut / copy / paste a Files row", "Ctrl+X / Ctrl+C / Ctrl+V"),
     ("Duplicate a Files row", "Ctrl+D"),
+    ("Group the selected Files rows in a new folder", "Ctrl+G"),
     ("Remove the selected Files entries", "Del"),
     ("Move the byte cursor (Hex)", "Arrows / PgUp / PgDn / Home / End"),
     ("Extend the byte selection (Hex)", "Shift + the above, or Shift+click"),

@@ -51,6 +51,7 @@ from celpix.project.workspace import (
     EntryKind,
     Workspace,
     entry_palette_entry,
+    section_kind,
 )
 from celpix.ui import clipboard
 from celpix.ui.undo_commands import PasteEntriesCommand
@@ -246,7 +247,7 @@ class EntryClipboardMixin(_Host):
         # so they are only this payload's if this process wrote it. A copy from
         # another window keys nothing here, and its maps arrive unbound.
         bindings = clipboard.take_bindings() if self._is_this_session(payload) else {}
-        self._place_copies(copied, target, bindings=bindings)
+        self._place_copies(copied, target, bindings=bindings, beside=target)
 
     def _duplicate_entry(self, entry: Entry) -> None:
         """A second row over the same region, without touching the clipboard.
@@ -280,6 +281,7 @@ class EntryClipboardMixin(_Host):
                 self._workspace.parent_of(entry),
                 bindings=self._live_bindings(group),
                 verb="Duplicated",
+                beside=entry,
             )
 
     @staticmethod
@@ -295,8 +297,13 @@ class EntryClipboardMixin(_Host):
         *,
         bindings: dict[int, Entry],
         verb: str = "Pasted",
+        beside: Entry | None = None,
     ) -> None:
         """Work out where every copied entry lands, then push it as one step.
+
+        ``beside`` is the row the copies land next to — the row a paste was aimed
+        at, or a duplicate's original — and the folder it shows in is where each
+        copy that fits that folder is filed (:meth:`_file_copies`).
 
         Everything is decided here and nothing during the apply: the command
         holds finished (index, entry) placements, so its redo lands exactly what
@@ -408,6 +415,7 @@ class EntryClipboardMixin(_Host):
             )
             return
         self._rebind_copies(copied, placed, bindings)
+        self._file_copies(placed, pending, beside)
         # The first row that opens — not a palette, which is registered rather
         # than shown, the way its add is (``window._apply_add_entry``).
         first = next(
@@ -430,6 +438,50 @@ class EntryClipboardMixin(_Host):
         self.statusBar().showMessage(
             " ".join([f"{verb} {self._describe(placed)}{note}.", *refused])
         )
+
+    def _file_copies(
+        self, placed: list[Entry], pending: list[Entry], beside: Entry | None
+    ) -> None:
+        """Put each pasted row in the folder ``beside`` shows in, where it fits.
+
+        A copy lands next to the row it was aimed at, so it belongs with that
+        row — in its folder — when it sits in the same scope: a slice pasted
+        onto a slice of the same file, a file pasted onto a file of the same
+        section. One that landed elsewhere (a slice pasted onto a file row goes
+        *under* the file, not beside it) is in no folder. A copy nested in
+        another copy goes along with that one and is never filed itself.
+
+        Asked against ``pending``, the list as it will be, since none of the
+        copies is in the workspace yet.
+        """
+        folder = (
+            self._workspace.folder_of(beside, self._registry)
+            if beside is not None
+            else None
+        )
+        if folder is None:
+            return
+        copies = {id(e) for e in placed}
+        for entry in placed:
+            if entry.kind in (EntryKind.FILE, EntryKind.PALETTE, EntryKind.COMPOSITE):
+                parent = None
+            elif entry.parent_kind is EntryKind.SLICE:
+                parent = entry.parent_entry
+            else:
+                parent = next(
+                    iter(_rows_at(pending, entry.path, (entry.parent_kind,))), None
+                )
+            if parent is not None and id(parent) in copies:
+                continue
+            if folder.anchor is not None:
+                fits = parent is folder.anchor
+            else:
+                fits = (
+                    parent is None
+                    and section_kind(entry, self._registry) is folder.section
+                )
+            if fits:
+                entry.folder = folder
 
     def _paste_host(
         self,

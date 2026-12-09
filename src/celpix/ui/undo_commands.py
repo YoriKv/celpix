@@ -70,7 +70,7 @@ if TYPE_CHECKING:
 
     from celpix.core.document import ViewOptions
     from celpix.core.sprite import FrameLayout
-    from celpix.project.workspace import EntrySession
+    from celpix.project.workspace import EntrySession, FolderSnapshot
     from celpix.ui.main_window import MainWindow
 
 # QUndoStack only attempts mergeWith on commands whose id() match (and -1
@@ -1508,6 +1508,37 @@ class GroupOrderCommand(_InPlaceCommand):
     def _apply(self, state: tuple[list[Entry], list[Entry] | None]) -> None:
         order, flat = state
         self._window._apply_entry_order(order, flat)
+
+
+class FolderLayoutCommand(_ProjectCommand):
+    """Any change to the Files list's folders — a folder made, named, removed,
+    or rows filed into one or out of one, by drag or by menu.
+
+    One command for all of them because they all change the same thing, and a
+    snapshot of it is small: the flat entry order, which folder each entry was
+    put in, and every folder's name and parent
+    (:class:`~celpix.project.folders.FolderSnapshot`). Both directions are then
+    the same operation — put this arrangement back — and the panel follows by
+    reconciling with the model rather than being told what moved. The flat
+    order is in the snapshot because filing rows places them with the same
+    ``reorder`` a drag uses, and only the whole list puts that back exactly.
+
+    A project change rather than an entry's: folders group rows, they belong to
+    no one entry, and the files pane shows the step wherever you are.
+    """
+
+    def __init__(
+        self,
+        window: MainWindow,
+        text: str,
+        *,
+        before: FolderSnapshot,
+        after: FolderSnapshot,
+    ) -> None:
+        super().__init__(window, text, before, after)
+
+    def _apply(self, state: FolderSnapshot) -> None:
+        self._window._apply_folder_layout(state)
 
 
 class PasteEntriesCommand(QUndoCommand):

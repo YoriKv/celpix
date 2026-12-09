@@ -42,6 +42,7 @@ class Icon(Enum):
     # The file list's row markers.
     FLAG = "\uf0c6"  # flag - a bookmark row's ribbon
     IMAGE = "\ue3f4"  # image - a pixel slice: its own little graphic
+    FOLDER = "\ue2c7"  # folder - a folder row: the user's grouping of rows
     QUESTION = "\ueb8b"  # question_mark - this entry's file is unaccounted for
     EXCLAMATION = "\ue645"  # priority_high - it opened, but something had to give
     ERROR = "\ue000"  # error - it did not open: a ringed exclamation, the stronger mark

@@ -438,10 +438,10 @@ def test_alt_arrows_reorder_the_rows_and_undo_puts_them_back(qtbot, tmp_path) ->
     qtbot.keyClick(tree, Qt.Key.Key_Down, Qt.KeyboardModifier.AltModifier)
     assert window._undo_stack.count() == depth
 
-    # The context-menu path, with a slice still the shown row: it leaves the tree
+    # A file dropped last, with a slice still the shown row: it leaves the tree
     # along with its parent, so it has to come back nested and highlighted.
     tree.setCurrentItem(panel._items[cut])
-    panel.reorder_requested.emit(a, None)
+    panel.rows_dropped.emit([a], None, None)
     assert window._workspace.entries == [b, a, cut, other_cut]
     assert panel._items[cut].parent() is panel._items[a]
     assert tree.currentItem() is panel._items[cut]
@@ -685,6 +685,7 @@ def test_a_multi_row_context_menu_leaves_only_the_set_actions_live(
         "New Composite View…",
         "M&ove Up\tAlt+Up",
         "Move &Down\tAlt+Down",
+        "&Group in New Folder\tCtrl+G",
         "E&xport",
         "&Remove 2 Entries",
     }
@@ -4273,9 +4274,10 @@ def test_cut_puts_the_row_on_the_clipboard_and_takes_it_out_without_asking(
 def test_dragging_a_row_reorders_it_and_refuses_a_drop_outside_its_group(
     qtbot, tmp_path
 ):
-    """A drop is only ever a reorder: between two rows, and between two rows of
-    the same group. Anything else would be a re-pointing, which is a decision for
-    a dialog rather than for aiming."""
+    """With no folders about, a drop is a reorder: between two rows, and between
+    two rows of the same group. Anything else would be a re-pointing, which is a
+    decision for a dialog rather than for aiming (``tests/test_folders_ui.py``
+    has the drops a folder adds)."""
     from PySide6.QtCore import QPointF, Qt
     from PySide6.QtGui import QDropEvent
     from PySide6.QtWidgets import QTreeWidget
@@ -4287,7 +4289,7 @@ def test_dragging_a_row_reorders_it_and_refuses_a_drop_outside_its_group(
 
     def drop_on(dragged, target, position):
         tree.setCurrentItem(panel._items[dragged])
-        tree._dragged = panel._items[dragged]
+        tree._dragged = [panel._items[dragged]]
         rect = tree.visualItemRect(panel._items[target])
         event = QDropEvent(
             QPointF(rect.center()),
@@ -4300,7 +4302,7 @@ def test_dragging_a_row_reorders_it_and_refuses_a_drop_outside_its_group(
         # which a synthesised drop has not done - so it is stated here instead.
         tree.dropIndicatorPosition = lambda: position
         tree.dropEvent(event)
-        tree._dragged = None
+        tree._dragged = []
 
     drop_on(b, a, QTreeWidget.DropIndicatorPosition.AboveItem)
     assert window._workspace.entries == [b, a, cut]

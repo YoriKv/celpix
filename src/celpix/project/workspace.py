@@ -135,6 +135,13 @@ from celpix.project.entrystate import (
     retarget_files,
     unavailable,
 )
+from celpix.project.folders import (
+    Folder,
+    FolderLayout,
+    FolderMixin,
+    FolderSnapshot,
+    folder_scope,
+)
 
 # The open-entries collection and, re-exported, everything the rest of the app
 # asks about one entry: what it is (:mod:`celpix.project.entry`), how it is
@@ -149,6 +156,9 @@ __all__ = [
     "EntryKind",
     "EntrySession",
     "FileStages",
+    "Folder",
+    "FolderLayout",
+    "FolderSnapshot",
     "LoadFailure",
     "MissingPreset",
     "PaletteMode",
@@ -179,6 +189,7 @@ __all__ = [
     "export_basename",
     "exportable_entries",
     "file_kind",
+    "folder_scope",
     "interpret_params_for",
     "is_composable",
     "is_swatch_preset",
@@ -215,11 +226,19 @@ __all__ = [
 _DIGIT_RUN = re.compile(r"(\d+)")
 
 
-class Workspace:
-    """The ordered open-entries list + current pointer, with change callbacks."""
+class Workspace(FolderMixin):
+    """The ordered open-entries list + current pointer, with change callbacks.
+
+    Its folders (:mod:`celpix.project.folders`) ride beside the list rather than
+    in it: they group rows on screen and are never entries.
+    """
 
     def __init__(self) -> None:
         self.entries: list[Entry] = []
+        # The Files list's folders, in the user's order. Closing an entry never
+        # touches them: a folder whose anchor has gone is dormant, not deleted,
+        # so an undo that brings the anchor back brings its folders with it.
+        self.folders: list[Folder] = []
         self.current: Entry | None = None
         # Project-level (not per-entry) settings the project file persists. The
         # pixel-format filter is view-only — which codecs the Pixel dropdown
@@ -794,9 +813,16 @@ class Workspace:
             self.set_current(neighbour)
         return removed
 
-    def replace(self, entries: list[Entry], current: Entry | None) -> None:
+    def replace(
+        self,
+        entries: list[Entry],
+        current: Entry | None,
+        folders: list[Folder] | None = None,
+    ) -> None:
         """Swap the whole list for ``entries`` — a loaded project replaces the
-        workspace, never merges into it.
+        workspace, never merges into it. ``folders`` replaces the folder list
+        with it, and is in place before the first addition is announced, so a
+        listener placing a row can already ask which folder it shows in.
 
         The old list goes as **one** ``on_reset``, not an ``on_removed`` per
         entry: closing a project is a single operation, and reporting it n times
@@ -809,6 +835,7 @@ class Workspace:
         """
         self.set_current(None)
         self.entries.clear()
+        self.folders = list(folders or ())
         for callback in list(self.on_reset):
             callback()
         self.entries.extend(entries)

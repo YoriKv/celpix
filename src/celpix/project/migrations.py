@@ -167,6 +167,18 @@ def _migrate_7_to_8(data: dict[str, object]) -> dict[str, object]:
     return data
 
 
+def _migrate_8_to_9(data: dict[str, object]) -> dict[str, object]:
+    """v8 → v9: a top-level ``folders`` list groups the Files list's rows into
+    folders (``docs/design/entry-folders.md``).
+
+    Purely additive, so there is nothing to rewrite. A v8 build ignores the key —
+    every row opens at the root of its group, which loses no data — but **drops
+    every folder on its next save**, an arrangement the user made by hand. The
+    number is what makes it warn first (``docs/design/project-format.md`` §2).
+    """
+    return data
+
+
 _MIGRATIONS: dict[int, Callable[[dict[str, object]], dict[str, object]]] = {
     1: _migrate_1_to_2,
     2: _migrate_2_to_3,
@@ -175,6 +187,7 @@ _MIGRATIONS: dict[int, Callable[[dict[str, object]], dict[str, object]]] = {
     5: _migrate_5_to_6,
     6: _migrate_6_to_7,
     7: _migrate_7_to_8,
+    8: _migrate_8_to_9,
 }
 
 

@@ -276,7 +276,11 @@ class ProjectsMixin(_Host):
         self._sync_pixel_aspect()
         # Dropped, not landed, as in :meth:`_new_project`.
         self._clear_pixel_selection()
-        self._workspace.replace(loaded.entries, loaded.current)
+        self._workspace.replace(loaded.entries, loaded.current, loaded.folders)
+        # Once more with everything in: each row was placed as it arrived, and
+        # only now can a folder that holds nothing yet — or one whose order
+        # among its siblings the adds could not know — take its place.
+        self._files_panel.reconcile()
         self._fill_pixel_combo(self._pixel_preset_id())
         # The one entry-lifecycle change that bypasses the undo stack: older
         # commands would reference entries the replace discarded, so the

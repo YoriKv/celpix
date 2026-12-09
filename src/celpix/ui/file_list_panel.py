@@ -10,9 +10,18 @@ wants exactly the selection, nesting, keyboard and context-menu behaviour the
 framework already provides.
 
 Entries live under non-selectable section headers — Pixels, Tilemaps, Palettes
-— in that fixed order. A header exists only while its section has entries and
+— in that fixed order. A header exists only while its section has rows and
 carries no entry of its own, so every handler that reads an item's entry data
 must tolerate ``None``.
+
+**Folders** group rows within a heading or within one file's children
+(:mod:`celpix.project.folders`, ``docs/design/entry-folders.md``). A folder row
+carries no entry either — its :class:`~celpix.project.folders.Folder` sits under
+its own role (:data:`~celpix.ui.entry_tree.FOLDER_ROLE`) — so every handler that
+skips a heading skips a folder the same way. Within any group folders show
+first, then entries; where each row goes is the model's answer, which the panel
+asks for through a probe (:meth:`FileListPanel.set_folder_layout`) and follows
+with :meth:`FileListPanel.reconcile`.
 
 Sections group by :class:`~celpix.core.capabilities.ContentKind`, which is what
 an entry *holds*; the tree's nesting stays the other question, "a window into
@@ -24,9 +33,9 @@ pixel file that sits under Pixels.
 — and the *first* of them stays the open document: extending a selection never
 switches the view, so the picture on the canvas is still the row the user opened.
 Only the operations that mean something over a set of rows act on the whole
-selection (Remove, the one-step Move Up/Down, Paste Inputs, and Export to a
-folder); everything else here is about one entry, and goes dead while more than
-one is picked. The window's own
+selection (Remove, the one-step Move Up/Down, Group in New Folder, Move to
+Folder, Paste Inputs, and Export to a folder); everything else here is about one
+entry, and goes dead while more than one is picked. The window's own
 entry-scoped menu rows do the same (``MainWindow._sync_entry_scope``).
 
 A **filter field** sits under the list, matching the same way the format pickers'
@@ -40,14 +49,17 @@ looking at the list, not a change to it.
 from __future__ import annotations
 
 from collections.abc import Callable
+from typing import TypeVar
 
 from PySide6.QtCore import QItemSelectionModel, QSize, Qt, Signal
 from PySide6.QtGui import (
     QIcon,
     QKeySequence,
+    QPalette,
     QShortcut,
 )
 from PySide6.QtWidgets import (
+    QAbstractItemView,
     QHeaderView,
     QLineEdit,
     QTreeWidgetItem,
@@ -60,12 +72,14 @@ from celpix.plugins.registry import Registry
 from celpix.project.workspace import (
     Entry,
     EntryKind,
+    Folder,
+    FolderLayout,
     can_supply_palette,
     section_kind,
 )
 from celpix.ui.entry_menu import EntryMenuMixin
 from celpix.ui.entry_rows import ICON_H, ICON_W, STATUS_COL, STATUS_W, EntryRowsMixin
-from celpix.ui.entry_tree import EntryTree
+from celpix.ui.entry_tree import FOLDER_ROLE, EntryTree, row_of, scope_root
 from celpix.ui.icons import Icon
 from celpix.ui.searchable_combo import matches_search, search_needles
 from celpix.ui.widgets import (
@@ -88,9 +102,18 @@ SECTIONS: dict[ContentKind, str] = {
 # what it lands on and its tooltip advertises it.
 FILTER_KEY = QKeySequence.StandardKey.Find
 
+# How far each level of the tree steps in. Qt's default (20) spends a third of a
+# narrow dock on indentation once a slice sits in a folder under a file in a
+# folder; this still leaves the branch arrow its own column.
+INDENT = 12
 
-def _stepped(group: list[Entry], picked: set[Entry], delta: int) -> list[Entry]:
-    """``group`` with every row in ``picked`` moved one place ``delta``.
+
+_Row = TypeVar("_Row", Entry, Folder)
+
+
+def _stepped(group: list[_Row], picked: set[_Row], delta: int) -> list[_Row]:
+    """``group`` with every row in ``picked`` moved one place ``delta`` — entry
+    rows among their group's entries, or folder rows among their sibling folders.
 
     Each picked row is swapped past its unpicked neighbour, working from the end
     the rows are moving *towards*. Two things fall out of that order rather than
@@ -123,10 +146,19 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
     # The rows selected changed — the window re-decides its one-entry menu rows.
     selection_changed = Signal()
     remove_requested = Signal(object)  # list[Entry] — take them out of the list
-    # Entry, and the row it should land in front of (None — last among its
-    # siblings). The drag's signal, and what one row's Move Up/Down comes down to.
-    reorder_requested = Signal(object, object)
-    # list[Entry], -1 / +1 — step every selected row one place within its group.
+    # list[Entry | Folder], the folder they land in (None — the root of their
+    # scope), the row they land in front of (None — last). A finished drag.
+    rows_dropped = Signal(object, object, object)
+    # list[Entry | Folder] sharing one container — gather them in a new folder.
+    group_requested = Signal(object)
+    # list[Entry | Folder], Folder | None — file them there (None: out of folders).
+    move_to_folder_requested = Signal(object, object)
+    # Folder | ContentKind — a new empty folder inside it, or under that heading.
+    new_folder_requested = Signal(object)
+    remove_folders_requested = Signal(object)  # list[Folder] — contents kept
+    folder_rename_committed = Signal(object, str)  # Folder, new name
+    # list[Entry | Folder], -1 / +1 — step every row one place within its group;
+    # a folder among its sibling folders.
     move_requested = Signal(object, int)
     # Entry, SortKey — put the group this row sits in into that order.
     sort_requested = Signal(object, object)
@@ -177,8 +209,11 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # Likewise (:meth:`set_row_order`); appending is the honest stand-in for
         # a panel nobody has told about a list.
         self._row_order: Callable[[Entry], Entry | None] = lambda _entry: None
+        # Likewise (:meth:`set_folder_layout`): no folders until someone says so.
+        self._folder_layout: Callable[[], FolderLayout | None] = lambda: None
         self._tree = EntryTree()
         self._tree.setHeaderHidden(True)
+        self._tree.setIndentation(INDENT)
         self._tree.setColumnCount(2)
         header = self._tree.header()
         header.setStretchLastSection(False)
@@ -204,7 +239,8 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # temporary PySide wrapper is lost when the wrapper is collected.
         self._delegate = self._tree.itemDelegate()
         self._delegate.closeEditor.connect(self._on_editor_closed)
-        self._editing: Entry | None = None
+        # The row whose name the inline editor is open on — an entry or a folder.
+        self._editing: Entry | Folder | None = None
         # Built lazily and theme-colored; cached against the palette and pixel
         # ratio they were rasterized for (see ``EntryRowsMixin._bake_icons``).
         self._icons: dict[Icon, QIcon] = {}
@@ -213,6 +249,9 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # only its own heading. Ordered by SECTIONS below.
         self._sections: dict[ContentKind, QTreeWidgetItem] = {}
         self._items: dict[Entry, QTreeWidgetItem] = {}
+        # Folder rows, created when the first thing shows in them (or when the
+        # model's layout lists them) and retired by :meth:`reconcile`.
+        self._folder_items: dict[Folder, QTreeWidgetItem] = {}
         self._current: Entry | None = None  # mirrors the workspace's pointer
         self._has_selection = False  # mirrors the canvas's tile selection
 
@@ -226,12 +265,13 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         self._tree.duplicate_pressed.connect(
             lambda: self._for_current(self.duplicate_requested)
         )
+        self._tree.group_pressed.connect(self._group_selected)
         # The one row action that means something with nothing highlighted, and
         # with the highlight on a section header: a paste with no target lands
         # where the payload itself says it belongs. Still one row's action, so a
         # multi-row selection has no target to offer it (see _single_entry).
         self._tree.paste_pressed.connect(self._paste_at_current)
-        self._tree.reorder_dropped.connect(self.reorder_requested)
+        self._tree.rows_dropped.connect(self.rows_dropped)
 
         # The filter, and the expansion it is holding open. A project's rows run
         # to the hundreds — the melroon sample is 417 — and finding one slice in
@@ -248,7 +288,7 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # Only while a filter is up: what the tree's expansion was before it
         # opened rows to reveal the matches, so clearing it puts back the shape
         # the user had arranged rather than leaving every file spread open.
-        self._expanded_before: dict[Entry, bool] | None = None
+        self._expanded_before: dict[Entry | Folder, bool] | None = None
 
         # Escape gets out of a filter, which is where a user who has found
         # nothing reaches first. Scoped to the field, so it is inert the moment
@@ -275,11 +315,17 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
 
     # -- model mirroring (driven by workspace callbacks) ---------------------
     def add_entry(
-        self, entry: Entry, parent: Entry | None = None, before: Entry | None = None
+        self,
+        entry: Entry,
+        parent: Entry | None = None,
+        before: Entry | None = None,
+        folder: Folder | None = None,
     ) -> None:
         """Add ``entry``; a slice or bookmark nests under ``parent``'s item —
         a file's or a palette's, or another slice's for a nested slice, to any
-        depth.
+        depth — and inside ``folder``'s row when the model files it in one
+        (:meth:`~celpix.project.workspace.Workspace.folder_of`), the folder's own
+        row made on the way if it has none yet.
 
         A top-level entry goes under the section header for what it *holds* —
         Pixels, Tilemaps or Palettes (``docs/design/tilemap-entry.md`` §2) — so
@@ -297,16 +343,19 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         """
         item = QTreeWidgetItem()
         item.setData(0, Qt.ItemDataRole.UserRole, entry)
-        # Draggable, and a drop target only while one of its own children is
-        # being dragged (``EntryTree.startDrag``): a drop lands between rows
-        # (see ``EntryTree._drop_before``), and a row that accepted one at any
-        # other time would offer a re-parenting the panel has no meaning for.
+        # Draggable, and a drop target only while rows of its own children's
+        # scope are being dragged (``EntryTree.startDrag``): a drop lands between
+        # rows or on a folder (see ``EntryTree._drop_target``), and a row that
+        # accepted one at any other time would offer a re-parenting the panel
+        # has no meaning for.
         item.setFlags(
             (item.flags() | Qt.ItemFlag.ItemIsDragEnabled)
             & ~Qt.ItemFlag.ItemIsDropEnabled
         )
         parent_item = self._items.get(parent) if parent is not None else None
-        if parent_item is None:
+        if folder is not None:
+            parent_item = self._folder_item(folder)
+        elif parent_item is None:
             parent_item = self._section_root(self.section_of(entry))
         anchor = self._items.get(before) if before is not None else None
         at = (
@@ -424,11 +473,199 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
     @staticmethod
     def _has_slices(item: QTreeWidgetItem) -> bool:
         """Whether a file's or palette's item has at least one slice child —
-        its bookmark children don't count, holding no bytes to export."""
-        return any(
-            item.child(i).data(0, Qt.ItemDataRole.UserRole).kind is EntryKind.SLICE
-            for i in range(item.childCount())
+        its bookmark children don't count, holding no bytes to export — looking
+        inside its folders, which hold its children too."""
+        pending = [item.child(i) for i in range(item.childCount())]
+        while pending:
+            child = pending.pop()
+            entry = child.data(0, Qt.ItemDataRole.UserRole)
+            if entry is None:  # a folder of this row's children
+                pending += [child.child(i) for i in range(child.childCount())]
+            elif entry.kind is EntryKind.SLICE:
+                return True
+        return False
+
+    # -- folders -------------------------------------------------------------
+    def _folder_item(self, folder: Folder) -> QTreeWidgetItem:
+        """``folder``'s row, made on first use — inside its parent folder's row,
+        or under the heading or the row its scope is.
+
+        A new one goes after the folder rows already in its group, since folders
+        show first; their order among themselves is the model's, and
+        :meth:`reconcile` puts it right where a row made here guessed wrong.
+        """
+        existing = self._folder_items.get(folder)
+        if existing is not None:
+            return existing
+        if folder.parent is not None:
+            container = self._folder_item(folder.parent)
+        elif folder.anchor is not None:
+            container = self._items[folder.anchor]
+        else:
+            container = self._section_root(folder.section)
+        item = QTreeWidgetItem()
+        item.setData(0, FOLDER_ROLE, folder)
+        # Selectable and draggable like any row; a drop target only during a
+        # drag (``EntryTree.startDrag``), for the reason an entry row is not one.
+        item.setFlags(
+            Qt.ItemFlag.ItemIsEnabled
+            | Qt.ItemFlag.ItemIsSelectable
+            | Qt.ItemFlag.ItemIsDragEnabled
         )
+        at = 0
+        while at < container.childCount() and isinstance(
+            row_of(container.child(at)), Folder
+        ):
+            at += 1
+        container.insertChild(at, item)
+        container.setExpanded(True)
+        item.setExpanded(True)
+        self._folder_items[folder] = item
+        self._refresh_folder_item(folder, item)
+        return item
+
+    def _refresh_folder_item(self, folder: Folder, item: QTreeWidgetItem) -> None:
+        """A folder row says its name and wears the folder mark; it has no
+        status, since nothing about a folder can be missing or fail."""
+        item.setText(0, folder.name)
+        item.setIcon(0, self._icon(Icon.FOLDER, role=QPalette.ColorRole.Text))
+        item.setToolTip(
+            0,
+            f"{folder.name}\nA folder of rows. Removing it keeps what is in it.",
+        )
+
+    def set_folder_layout(self, probe: Callable[[], FolderLayout | None]) -> None:
+        """Who answers "where does every row go?" — the model's layout
+        (:meth:`~celpix.project.workspace.Workspace.folder_layout_rows`).
+
+        The workspace's question, like :meth:`set_row_order`: which folder a row
+        shows in depends on its scope as the model sees it, and the panel only
+        follows the answer (:meth:`reconcile`) and offers it in the menus.
+        """
+        self._folder_layout = probe
+
+    def reconcile(self) -> None:
+        """Make the tree match the model's layout: folder rows made and retired,
+        and every row that sits in the wrong place, or out of order, re-placed.
+
+        What :meth:`move_item` does for one row, done for the whole tree after a
+        folder step: expansion, the selection and the current row are put back
+        as they were, and the tree's signals stay blocked so nothing re-placed
+        reads as a click. A row whose entry the panel has not been told about
+        yet — during a project load, before its turn — is left for its own add.
+
+        A folder row made here ends **expanded**, as one made by its own gesture
+        does: re-placing it lost the expansion it was made with, and an undone
+        Remove Folder would otherwise put its rows back out of sight. Under a
+        live filter the selection is still the one from before, less the rows
+        the filter now hides — the filter's own pass narrows it to the open
+        entry, which is right for a keystroke in the filter but not here.
+        """
+        layout = self._folder_layout()
+        if layout is None:
+            return
+        was_current = self._tree.currentItem()
+        was_selected = self._tree.selectedItems()
+        # Taken whole, up front: a row taken out of the tree forgets its own
+        # expansion and every row's under it, and a row can be lifted more than
+        # once on the way (its folder moves, then it does).
+        was_expanded = [
+            (item, item.isExpanded())
+            for item in (*self._items.values(), *self._folder_items.values())
+        ]
+        with signals_blocked(self._tree):
+            # Every folder row the layout names exists before anything is put in
+            # one; their places among their siblings are settled below.
+            made: list[QTreeWidgetItem] = []
+            for row in layout.container:
+                if isinstance(row, Folder) and (
+                    row.anchor is None or row.anchor in self._items
+                ):
+                    if row not in self._folder_items:
+                        made.append(self._folder_item(row))
+                    else:
+                        self._folder_item(row)
+            # Top-down, from the headings: each container is already in its
+            # final place when its own rows are put into it, so a row is never
+            # inserted under something it is itself carrying — which a folder
+            # moved into the folder that used to hold it otherwise would be.
+            order: list[object] = [k for k in layout.rows if isinstance(k, ContentKind)]
+            at = 0
+            while at < len(order):
+                order += [r for r in layout.rows[order[at]] if r in layout.rows]
+                at += 1
+            for container in order:
+                home = self._container_item(container)
+                if home is None:
+                    continue  # an entry not mirrored yet: placed by its own add
+                wanted = [
+                    item
+                    for item in (self._row_item(row) for row in layout.rows[container])
+                    if item is not None
+                ]
+                for place, item in enumerate(wanted):
+                    if home.child(place) is item:
+                        continue
+                    old = item.parent()
+                    if old is not None:
+                        old.takeChild(old.indexOfChild(item))
+                    home.insertChild(place, item)
+            for folder, item in list(self._folder_items.items()):
+                if folder in layout.container:
+                    self._refresh_folder_item(folder, item)
+                    continue
+                # Dormant or removed: what it held has been re-placed above.
+                old = item.parent()
+                if old is not None:
+                    old.takeChild(old.indexOfChild(item))
+                del self._folder_items[folder]
+            for item, expanded in was_expanded:
+                if self._still_shown(item):
+                    item.setExpanded(expanded)
+            for item in made:
+                if self._still_shown(item):
+                    item.setExpanded(True)
+            # A heading stays while anything is under it — a folder included —
+            # and goes with the last of it.
+            for kind, header in list(self._sections.items()):
+                if header.childCount() == 0:
+                    self._tree.takeTopLevelItem(self._tree.indexOfTopLevelItem(header))
+                    del self._sections[kind]
+            self._refilter()
+
+            def kept(item: QTreeWidgetItem) -> bool:
+                return self._still_shown(item) and not item.isHidden()
+
+            self._tree.clearSelection()
+            if was_current is not None and kept(was_current):
+                self._tree.setCurrentItem(
+                    was_current, 0, QItemSelectionModel.SelectionFlag.Clear
+                )
+            for picked in was_selected:
+                if kept(picked):
+                    picked.setSelected(True)
+
+    def _still_shown(self, item: QTreeWidgetItem) -> bool:
+        """Whether ``item`` is still one of this tree's rows."""
+        row = row_of(item)
+        if isinstance(row, Folder):
+            return self._folder_items.get(row) is item
+        return row is not None and self._items.get(row) is item
+
+    def _container_item(self, container: object) -> QTreeWidgetItem | None:
+        """The row a layout container is: a folder's, an anchor entry's, or a
+        heading (made here when a section holds only folders)."""
+        if isinstance(container, Folder):
+            return self._folder_items.get(container)
+        if isinstance(container, Entry):
+            return self._items.get(container)
+        return self._section_root(ContentKind(container))
+
+    def _row_item(self, row: object) -> QTreeWidgetItem | None:
+        """An entry's or a folder's row, None when it has none (yet)."""
+        if isinstance(row, Folder):
+            return self._folder_items.get(row)
+        return self._items.get(row)
 
     def clear_entries(self) -> None:
         """Drop every row at once — the workspace's ``on_reset``.
@@ -442,6 +679,7 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
             self._tree.clear()
         self._sections.clear()
         self._items.clear()
+        self._folder_items.clear()
         self._current = None
         self._editing = None
         # The filter named rows that no longer exist. Left standing it would
@@ -459,10 +697,16 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # drop them from the map now, so their own removal notifications (the
         # workspace removes a row's whole subtree with it) don't touch the
         # deleted items.
+        # Its folder rows go too: a folder of a closed file's children is dormant
+        # until an undo brings the file back, and gets a fresh row then.
         below = [item.child(i) for i in range(item.childCount())]
         while below:
             child = below.pop()
-            self._items.pop(child.data(0, Qt.ItemDataRole.UserRole), None)
+            folder = child.data(0, FOLDER_ROLE)
+            if folder is not None:
+                self._folder_items.pop(folder, None)
+            else:
+                self._items.pop(child.data(0, Qt.ItemDataRole.UserRole), None)
             below += [child.child(i) for i in range(child.childCount())]
         with signals_blocked(self._tree):  # removal must not emit an activation
             parent = item.parent()
@@ -490,34 +734,35 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         return self._step_sibling(entry, 1)
 
     def _step_sibling(self, entry: Entry, offset: int) -> Entry | None:
-        """The sibling ``offset`` places from ``entry``'s row, or None past
-        either end of its group."""
-        found = self._placed(entry)
-        if found is None:
+        """The entry ``offset`` places from ``entry`` among its group's entries,
+        or None past either end of them."""
+        group = self.sibling_entries(entry)
+        if not group:
             return None
-        item, parent_item = found
-        at = parent_item.indexOfChild(item) + offset
-        if not 0 <= at < parent_item.childCount():
-            return None
-        return parent_item.child(at).data(0, Qt.ItemDataRole.UserRole)
+        at = next(i for i, e in enumerate(group) if e is entry) + offset
+        return group[at] if 0 <= at < len(group) else None
 
     def sibling_entries(self, entry: Entry) -> list[Entry]:
-        """Every row in ``entry``'s group, in the order they are shown — what a
+        """Every entry in ``entry``'s group, in the order they are shown — what a
         sort rearranges, and the reason it is asked of the panel.
 
         A group is what sits under one parent row *on screen*: a file's slices and
-        bookmarks, or the files of one section. The workspace's list is flat and
-        holds every kind at once, so the group is only knowable here — the same
-        reason :meth:`next_sibling` is (see ``MainWindow._reorder_entry``).
+        bookmarks, the files of one section, or the rows of one folder. The
+        workspace's list is flat and holds every kind at once, so the group is
+        only knowable here — the same reason :meth:`next_sibling` is (see
+        ``MainWindow._reorder_entry``). **Entries only**: the folder rows that
+        lead a group are ordered by dragging, and a sort or a step never
+        moves an entry in among them.
         """
         found = self._placed(entry)
         if found is None:
             return []
         _item, parent_item = found
-        return [
+        group = (
             parent_item.child(i).data(0, Qt.ItemDataRole.UserRole)
             for i in range(parent_item.childCount())
-        ]
+        )
+        return [e for e in group if e is not None]
 
     def _placed(self, entry: Entry) -> tuple[QTreeWidgetItem, QTreeWidgetItem] | None:
         """``entry``'s row and the row it is a child of, or None when it has no
@@ -536,12 +781,11 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         **up** lands in front of the row it passes; moving **down** lands in front
         of the one *after* it, which is None at the end of the group.
         """
-        found = self._placed(entry)
-        if found is None:
+        group = self.sibling_entries(entry)
+        if not group:
             return False, None
-        item, parent_item = found
-        at = parent_item.indexOfChild(item) + delta
-        if not 0 <= at < parent_item.childCount():
+        at = next(i for i, e in enumerate(group) if e is entry) + delta
+        if not 0 <= at < len(group):
             return False, None
         return True, self._step_sibling(entry, delta + (1 if delta > 0 else 0))
 
@@ -576,19 +820,29 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         and a Remove over that would take entries the user could not see it name.
         A hidden row is not part of what was picked.
 
-        Section headers are not selectable and so never appear; a rename in
-        flight yields nothing, for the reason :meth:`_current_entry` gives.
+        Section headers are not selectable and so never appear, and folder rows
+        are left out (:meth:`selected_folders`); a rename in flight yields
+        nothing, for the reason :meth:`_current_entry` gives.
         """
+        return [row for row in self.selected_rows() if isinstance(row, Entry)]
+
+    def selected_folders(self) -> list[Folder]:
+        """Every selected folder row's folder, in the order the rows are shown —
+        :meth:`selected_entries`' other half, under the same rules."""
+        return [row for row in self.selected_rows() if isinstance(row, Folder)]
+
+    def selected_rows(self) -> list[Entry | Folder]:
+        """Every selected row, entries and folders, in the order they are shown."""
         if self._editing is not None:
             return []
-        picked: list[Entry] = []
+        picked: list[Entry | Folder] = []
 
         def visit(item: QTreeWidgetItem) -> None:
             for at in range(item.childCount()):
                 child = item.child(at)
-                entry = child.data(0, Qt.ItemDataRole.UserRole)
-                if entry is not None and child.isSelected() and not child.isHidden():
-                    picked.append(entry)
+                row = row_of(child)
+                if row is not None and child.isSelected() and not child.isHidden():
+                    picked.append(row)
                 visit(child)
 
         for at in range(self._tree.topLevelItemCount()):
@@ -645,6 +899,34 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
                 orders.append(order)
         return orders
 
+    def folder_move_orders(
+        self, folders: list[Folder], delta: int
+    ) -> list[list[Folder]]:
+        """:meth:`move_orders` for folder rows: the new order of each set of
+        sibling folders a one-step move of ``folders`` would rearrange.
+
+        Siblings are the folders of one container, which the list shows first,
+        so a folder steps past folders only — never past an entry row, and never
+        out of its container. Asked of the model's layout rather than the rows,
+        which are the model's copy anyway.
+        """
+        layout = self._folder_layout()
+        if layout is None:
+            return []
+        picked = set(folders)
+        orders: list[list[Folder]] = []
+        seen: list[object] = []  # the containers already answered for
+        for folder in folders:
+            container = layout.container.get(folder)
+            if container is None or any(container is c for c in seen):
+                continue
+            seen.append(container)
+            group = [r for r in layout.rows[container] if isinstance(r, Folder)]
+            order = _stepped(group, picked, delta)
+            if order != group:  # Folder is eq=False, so this compares identity
+                orders.append(order)
+        return orders
+
     def set_has_selection(self, active: bool) -> None:
         """Mirror whether the canvas has a tile selection (gates the
         selection-based context-menu action)."""
@@ -689,19 +971,26 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
 
         Only a **top-level** row can: the sections hold those, while a slice or a
         bookmark hangs off its own file's item and is not filed by section at all.
+        Which heading the row is under is read past any folder rows between the
+        two, so a row in a folder of the right section stays where it is.
         Removing and re-adding is how it is done rather than a reparent, because
         that is the one path that creates and retires the headings, applies the
-        live filter and honours the workspace's order for the new position.
+        live filter and honours the workspace's order for the new position — and
+        the new position's folder, which the model's layout names: a row whose
+        folder belongs to the section it left shows at the root of the new one.
         """
-        parent = item.parent()
-        if parent is None or parent.data(0, Qt.ItemDataRole.UserRole) is not None:
+        root = scope_root(item)
+        if root is None or root.data(0, Qt.ItemDataRole.UserRole) is not None:
             return False  # nested under its file: not a section's row at all
-        if parent is self._sections.get(self.section_of(entry)):
+        if root is self._sections.get(self.section_of(entry)):
             return False
         was_current = self._current is entry
         was_selected = item.isSelected()
         self.remove_entry(entry)
-        self.add_entry(entry, None, self._row_order(entry))
+        layout = self._folder_layout()
+        home = layout.container.get(entry) if layout is not None else None
+        folder = home if isinstance(home, Folder) else None
+        self.add_entry(entry, None, self._row_order(entry), folder)
         if was_current:
             self.set_current(entry)
         elif was_selected:
@@ -804,7 +1093,8 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
             # reveal matches is the user's own arrangement, and taking it now is
             # the only moment it is still there to take.
             self._expanded_before = {
-                entry: item.isExpanded() for entry, item in self._items.items()
+                row: item.isExpanded()
+                for row, item in (*self._items.items(), *self._folder_items.items())
             }
         # Hiding the row the highlight sits on makes Qt move the highlight, and
         # that reads as the user picking another entry — which would load it.
@@ -837,6 +1127,12 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         reverse deliberately does not hold: matching a file does not drag its
         slices back in, which would answer a search with the list it was asked to
         narrow.
+
+        A **folder** is kept only for a descendant, never for its own name, for
+        the reason a heading is: it holds no entry, and a hit on it would show
+        the user a folder standing over nothing they searched for. That is a rule
+        of a live filter only: with no needles every row is shown, an empty
+        folder included.
         """
         kept = [
             self._filter_subtree(item.child(i), needles)
@@ -846,7 +1142,10 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # what *sets* each descendant's hidden flag, and short-circuiting it
         # would leave every row after the first match wearing the last search's.
         descendant = any(kept)
-        item.setHidden(not (descendant or matches_search(item.text(0), needles)))
+        own = not needles or (
+            item.data(0, FOLDER_ROLE) is None and matches_search(item.text(0), needles)
+        )
+        item.setHidden(not (descendant or own))
         if descendant:
             item.setExpanded(True)  # or the matches it was kept for stay unseen
         return not item.isHidden()
@@ -858,8 +1157,8 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         they have: they were never part of the arrangement being restored.
         """
         was, self._expanded_before = self._expanded_before, None
-        for entry, expanded in (was or {}).items():
-            item = self._items.get(entry)
+        for row, expanded in (was or {}).items():
+            item = self._row_item(row)
             if item is not None:
                 item.setExpanded(expanded)
 
@@ -895,10 +1194,23 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         """
         selected = self.selected_entries()
         self.selection_changed.emit()
+        # A folder in the pick makes it a set of rows being gathered up, not a
+        # document being opened, so nothing activates while one is in it.
+        if self._folders_picked():
+            return
         if len(selected) == 1 and selected[0] is not self._current:
             if self.section_of(selected[0]) is ContentKind.PALETTE:
                 return
             self.entry_activated.emit(selected[0])
+
+    def _folders_picked(self) -> list[QTreeWidgetItem]:
+        """The selected folder rows — off ``selectedItems``, which is cheap, for
+        a question asked on every selection change."""
+        return [
+            item
+            for item in self._tree.selectedItems()
+            if item.data(0, FOLDER_ROLE) is not None and not item.isHidden()
+        ]
 
     def _current_entry(self) -> Entry | None:
         """The highlighted row's entry — None for nothing, a section header, or
@@ -935,10 +1247,58 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
             self.paste_requested.emit(self._current_entry())
 
     def _remove_selected(self) -> None:
-        """The Delete shortcut: request removal of every selected entry."""
-        entries = self.selected_entries()
+        """The Delete shortcut: request removal of every selected entry — or,
+        when only folders are picked, of those folders, whose contents stay.
+
+        A pick holding both removes the entries alone: taking a folder away is a
+        different gesture with a different confirmation, and folding it into an
+        entry removal would hand its rows to the parent unasked.
+        """
+        rows = self.selected_rows()
+        entries = [row for row in rows if isinstance(row, Entry)]
         if entries:
             self.remove_requested.emit(entries)
+        elif rows:
+            self.remove_folders_requested.emit(rows)
+
+    def _group_selected(self) -> None:
+        """Ctrl+G: gather the selected rows into a new folder, when they all sit
+        in one group (:meth:`shared_container`)."""
+        rows = self.selected_rows()
+        if rows and self.shared_container(rows):
+            self.group_requested.emit(rows)
+
+    def shared_container(self, rows: list[Entry | Folder]) -> bool:
+        """Whether ``rows`` all sit directly inside one group on screen — what
+        Group in New Folder needs, since the folder it makes goes there."""
+        parents = {id(item.parent()) for item in map(self._row_item, rows) if item}
+        return len(parents) == 1
+
+    def shared_scope(self, rows: list[Entry | Folder]) -> bool:
+        """Whether ``rows`` all belong to one scope — the same heading, or the
+        same row's children — which is what moving them into a folder needs."""
+        roots = {id(scope_root(item)) for item in map(self._row_item, rows) if item}
+        return len(roots) == 1
+
+    def begin_folder_rename(self, folder: Folder) -> None:
+        """Open the inline editor on ``folder``'s row — after a new folder is
+        made, so it can be named straight away, and from its menu."""
+        item = self._folder_items.get(folder)
+        if item is None:
+            return
+        self._editing = folder
+        with signals_blocked(self._tree):
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsEditable)
+        self._tree.scrollToItem(item)
+        self._tree.editItem(item, 0)
+        # A new empty folder under a live filter is hidden, and a hidden row
+        # opens no editor — nor would anything then close it, leaving every row
+        # action waiting on a rename that is not there. Its name stays the
+        # default, for the menu's Rename… later.
+        if self._tree.state() is not QAbstractItemView.State.EditingState:
+            self._editing = None
+            with signals_blocked(self._tree):
+                item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
 
     def _move_selected(self, delta: int) -> None:
         """The Alt+Up/Down shortcut: step every selected row one place.
@@ -946,11 +1306,13 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         Every kind, unlike the file-only move this grew out of: the order of the
         whole list is the user's, so a slice moves among its parent's children and
         a palette among the palettes, each within the group its row sits in — and
-        a selection spanning two groups moves in both.
+        a selection spanning two groups moves in both. A folder steps among its
+        sibling folders (:meth:`folder_move_orders`), and a selection of both
+        kinds moves both, each within its own block.
         """
-        entries = self.selected_entries()
-        if entries:
-            self.move_requested.emit(entries, delta)
+        rows = self.selected_rows()
+        if rows:
+            self.move_requested.emit(rows, delta)
 
     def _on_double_clicked(self, item: QTreeWidgetItem, _column: int) -> None:
         # A bookmark's or palette's double-click is its primary action — jump
@@ -958,7 +1320,7 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # slice's double-click opens the renamer, single-click having already
         # done the only other thing a row can do.
         entry: Entry | None = item.data(0, Qt.ItemDataRole.UserRole)
-        if entry is None:  # the Palettes header
+        if entry is None:  # a heading, or a folder: Qt's own expand/collapse
             return
         if entry.kind is EntryKind.BOOKMARK:
             self.jump_to_bookmark_requested.emit(entry)
@@ -1003,22 +1365,32 @@ class FileListPanel(EntryRowsMixin, EntryMenuMixin, IconBaker, QWidget):
         # Only a commit of the active inline edit counts; every other setText
         # (label refreshes) either arrives with signals blocked or lands here
         # with no edit in progress and falls through.
-        entry = self._editing
-        if entry is None or self._items.get(entry) is not item:
+        row = self._editing
+        if row is None or self._row_item(row) is not item:
             return
         self._editing = None
         item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
         name = item.text(0).strip()
-        if name and name != entry.name:
-            self.rename_committed.emit(entry, name)
+        if name and name != row.name:
+            if isinstance(row, Folder):
+                self.folder_rename_committed.emit(row, name)
+            else:
+                self.rename_committed.emit(row, name)
         else:
-            self._refresh_item(entry, item)  # empty or unchanged: revert
+            self._refresh_row(row, item)  # empty or unchanged: revert
 
     def _on_editor_closed(self, _editor, _hint) -> None:
         # A cancelled edit (Escape / focus loss without commit) never fires
         # itemChanged — restore the display label and editability here.
-        entry, self._editing = self._editing, None
-        item = self._items.get(entry) if entry is not None else None
+        row, self._editing = self._editing, None
+        item = self._row_item(row) if row is not None else None
         if item is not None:
             item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsEditable)
-            self._refresh_item(entry, item)
+            self._refresh_row(row, item)
+
+    def _refresh_row(self, row: Entry | Folder, item: QTreeWidgetItem) -> None:
+        """Re-render an entry's or a folder's row."""
+        if isinstance(row, Folder):
+            self._refresh_folder_item(row, item)
+        else:
+            self._refresh_item(row, item)

@@ -9,8 +9,8 @@ canvas. The tooltip's lines are plain functions of the entry
 font in the theme's colours and cached against the palette and the screen scale
 they were baked for.
 
-Mixed into the panel, whose ``_registry``, ``_current``, ``_items`` and
-``_icons`` it reads.
+Mixed into the panel, whose ``_registry``, ``_current``, ``_items``,
+``_folder_items`` and ``_icons`` it reads.
 """
 
 from __future__ import annotations
@@ -480,6 +480,8 @@ class EntryRowsMixin:
         self._icons.clear()
         for entry, item in self._items.items():
             self._refresh_item(entry, item)
+        for folder, item in self._folder_items.items():
+            self._refresh_folder_item(folder, item)
 
     def _role_icon(self, glyph: Icon, role: QPalette.ColorRole) -> QIcon:
         """A bundled icon in a **theme** color — what the kind markers use.

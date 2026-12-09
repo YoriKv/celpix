@@ -33,6 +33,7 @@ from celpix.project.inputs import InputBinding
 
 if TYPE_CHECKING:
     from celpix.plugins.registry import Registry
+    from celpix.project.folders import Folder
 
 
 class EntryKind(Enum):
@@ -741,6 +742,12 @@ class Entry:
     # hold), which opens inert rather than reading the file at an offset that
     # was never a file offset (``Workspace.chain_broken``).
     parent_entry: Entry | None = None
+    # The Files-list folder the user filed this row in, by identity, or None.
+    # What the row *shows* in is :meth:`Workspace.folder_of`: this folder only
+    # while it is live and fits the row's scope, so a row whose section or
+    # parent changes falls back to its group's root and keeps this to come back
+    # to (``docs/design/entry-folders.md``).
+    folder: Folder | None = None
     doc: Document | None = None  # lazy: loaded on first activation
     # Children of this **file or slice** whose current bytes are not in its
     # buffer yet.

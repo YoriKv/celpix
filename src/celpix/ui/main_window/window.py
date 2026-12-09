@@ -73,6 +73,7 @@ from celpix.project import projectfile
 from celpix.project.workspace import (
     Entry,
     EntryKind,
+    Folder,
     MissingPreset,
     PaletteMode,
     SortKey,
@@ -104,6 +105,7 @@ from celpix.ui.main_window.containers import ContainersMixin
 from celpix.ui.main_window.disk_watch import DiskWatchMixin
 from celpix.ui.main_window.entries import EntriesMixin
 from celpix.ui.main_window.entry_clipboard import EntryClipboardMixin
+from celpix.ui.main_window.entry_folders import EntryFoldersMixin
 from celpix.ui.main_window.font_alphabet import FontAlphabetMixin
 from celpix.ui.main_window.frame_bar import FrameBarMixin
 from celpix.ui.main_window.history import HistoryMixin
@@ -221,6 +223,7 @@ class MainWindow(
     JumpsMixin,
     ContainersMixin,
     EntryClipboardMixin,
+    EntryFoldersMixin,
     ViewSettingsMixin,
     WritingMixin,
     TransferMixin,
@@ -626,7 +629,6 @@ class MainWindow(
         self._files_panel.entry_activated.connect(self._activate_entry)
         self._files_panel.selection_changed.connect(self._sync_entry_scope)
         self._files_panel.remove_requested.connect(self._remove_entries)
-        self._files_panel.reorder_requested.connect(self._reorder_entry)
         self._files_panel.move_requested.connect(self._move_entries)
         self._files_panel.sort_requested.connect(self._sort_entries)
         self._files_panel.copy_requested.connect(self._copy_entry)
@@ -661,8 +663,13 @@ class MainWindow(
         # Where a row that has changed section goes: the order is the list's, and
         # only the workspace knows it (:meth:`_next_row`).
         self._files_panel.set_row_order(
-            lambda e: self._next_row(e, self._workspace.parent_of(e))
+            lambda e: self._next_row(
+                e,
+                self._workspace.parent_of(e),
+                self._workspace.folder_of(e, self._registry),
+            )
         )
+        self._wire_entry_folders()
         self._files_panel.edit_composite_requested.connect(self._edit_composite)
         self._files_panel.new_composite_requested.connect(self._new_composite_from)
         self._files_panel.jump_to_source_requested.connect(self._jump_to_slice_source)
@@ -696,38 +703,58 @@ class MainWindow(
         # file's, or a slice's for a nested one — and takes its position from
         # the list rather than deriving one: the order of the rows is the user's
         # (they drag them), so the workspace is the only thing that knows it.
-        parent = self._workspace.parent_of(entry)
-        self._files_panel.add_entry(entry, parent, self._next_row(entry, parent))
+        # Likewise the folder it shows in, which is the model's answer.
+        ws = self._workspace
+        parent = ws.parent_of(entry)
+        folder = ws.folder_of(entry, self._registry)
+        self._files_panel.add_entry(
+            entry, parent, self._next_row(entry, parent, folder), folder
+        )
+        # A row coming back that folders hang from — an undone close — brings
+        # them back too, the empty ones included, which no add of a child would.
+        if any(f.anchor is entry for f in ws.folders):
+            self._files_panel.reconcile()
 
-    def _next_row(self, entry: Entry, parent: Entry | None) -> Entry | None:
+    def _next_row(
+        self, entry: Entry, parent: Entry | None, folder: Folder | None = None
+    ) -> Entry | None:
         """The row ``entry``'s must go in front of, read out of the workspace.
 
-        The panel groups rows two ways at once — nested under the file they cut
-        into, and gathered under a heading by what they hold — so "the next
-        entry in the list" is not by itself the next *row*. The group is
-        whichever of the two this entry belongs to, and the answer is the first
-        later entry in it. ``None`` (append) for the last of its group, which is
-        every ordinary open and every new slice carved past the existing ones.
+        The panel groups rows three ways at once — nested under the file they
+        cut into, gathered under a heading by what they hold, and filed in a
+        folder — so "the next entry in the list" is not by itself the next
+        *row*. The group is whichever this entry belongs to, ``folder`` (the one
+        it shows in) included, and the answer is the first later entry in it.
+        ``None`` (append) for the last of its group, which is every ordinary
+        open and every new slice carved past the existing ones.
 
         Which heading a top-level row sits under is the one question
         :func:`~celpix.project.workspace.section_kind` answers, asked here
         through the panel so this and the tree cannot place a row differently.
         """
-        entries = self._workspace.entries
+        ws = self._workspace
+        entries = ws.entries
         later = entries[entries.index(entry) + 1 :]
         if parent is not None:
-            is_sibling = self._workspace.child_test(parent)
-            return next((e for e in later if is_sibling(e)), None)
-        section = self._files_panel.section_of(entry)
-        return next(
-            (
+            is_sibling = ws.child_test(parent)
+            group = (e for e in later if is_sibling(e))
+        else:
+            section = self._files_panel.section_of(entry)
+            group = (
                 e
                 for e in later
-                if self._workspace.parent_of(e) is None
+                if ws.parent_of(e) is None
                 and self._files_panel.section_of(e) is section
-            ),
-            None,
-        )
+            )
+
+        # Within one group a folder fits every row or none, so a named folder is
+        # matched by identity; the root is every row whose folder does not show.
+        def same_folder(e: Entry) -> bool:
+            if folder is not None:
+                return e.folder is folder
+            return e.folder is None or ws.folder_of(e, self._registry) is None
+
+        return next((e for e in group if same_folder(e)), None)
 
     # -- the undo stack ------------------------------------------------------
     @contextmanager
@@ -918,46 +945,60 @@ class MainWindow(
         if order is not None:
             self._workspace.restore_order(order)
 
-    def _move_entries(self, entries: list[Entry], delta: int) -> None:
-        """Step every row in ``entries`` one place — Alt+Up/Down, or Move Up/Down.
+    def _move_entries(self, rows: list[Entry | Folder], delta: int) -> None:
+        """Step every row in ``rows`` one place — Alt+Up/Down, or Move Up/Down.
 
-        One row is spelled as the neighbour move a drag makes, so the keyboard and
-        the drag stay one model operation and one undo step. Several are spelled
-        as **orders**: the rows they pass have to shuffle the other way, and a
-        group laid out in a given order says the result without having to describe
-        the shuffling. The panel works out both, since the groups are what is on
-        screen rather than anything the flat workspace list knows
+        One entry is spelled as the neighbour move a drag makes, so the keyboard
+        and the drag stay one model operation and one undo step. Several are
+        spelled as **orders**: the rows they pass have to shuffle the other way,
+        and a group laid out in a given order says the result without having to
+        describe the shuffling. The panel works out both, since the groups are
+        what is on screen rather than anything the flat workspace list knows
         (:meth:`~celpix.ui.file_list_panel.FileListPanel.move_orders`).
 
-        A selection can straddle groups — a palette and a file sit under different
-        headings — so it can come back as several orders, which go on the stack as
-        one macro: the user made one gesture.
+        Folders step among their sibling folders, as one folder step
+        (:meth:`_move_folders`). A selection can straddle groups, or hold both
+        kinds, so it can come back as several steps, which go on the stack as one
+        macro: the user made one gesture. Only the steps that move anything are
+        pushed.
         """
         if self._applying_undo:
             return
+        entries = [row for row in rows if isinstance(row, Entry)]
+        folders = [row for row in rows if isinstance(row, Folder)]
+        panel = self._files_panel
+        single: Entry | None = None
+        before: Entry | None = None
+        orders: list[list[Entry]] = []
         if len(entries) == 1:
-            can_move, before = self._files_panel.move_target(entries[0], delta)
+            can_move, before = panel.move_target(entries[0], delta)
             if can_move:
-                self._reorder_entry(entries[0], before)
+                single = entries[0]
+        elif entries:
+            orders = panel.move_orders(entries, delta)
+        folder_orders = panel.folder_move_orders(folders, delta)
+        steps = (single is not None) + len(orders) + bool(folder_orders)
+        if not steps:
             return
-        orders = self._files_panel.move_orders(entries, delta)
-        if not orders:
-            return
-        text = f"move {len(entries)} entries"
-        macro = len(orders) > 1
+        macro = steps > 1
         if macro:
-            self._undo_stack.beginMacro(text)
+            self._undo_stack.beginMacro(f"move {len(rows)} rows")
         try:
+            if single is not None:
+                self._reorder_entry(single, before)
+            text = f"move {len(entries)} entries"
             for order in orders:
                 self._push_command(
                     GroupOrderCommand(
                         self,
                         order[0],
                         text,
-                        before=self._files_panel.sibling_entries(order[0]),
+                        before=panel.sibling_entries(order[0]),
                         after=order,
                     )
                 )
+            if folder_orders:
+                self._move_folders(folders, folder_orders)
         finally:
             if macro:
                 self._undo_stack.endMacro()

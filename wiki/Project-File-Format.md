@@ -1,6 +1,6 @@
 # Project File Format
 
-Specification of the `.celpix` project file. Schema version **8**.
+Specification of the `.celpix` project file. Schema version **9**.
 
 **Contents**
 
@@ -14,6 +14,7 @@ Specification of the `.celpix` project file. Schema version **8**.
   - [2.6 Built-in defaults](#26-built-in-defaults)
 - [3. Versioning](#3-versioning)
 - [4. Top level](#4-top-level)
+  - [4.1 Folder record](#41-folder-record)
 - [5. Entry](#5-entry)
   - [5.1 Order](#51-order)
   - [5.2 Kinds](#52-kinds)
@@ -126,9 +127,9 @@ Keys that name another entry: `current`, `parent_index`,
 | Rule | |
 |---|---|
 | `version` | Top-level int. Missing reads as `1` |
-| Writer | Always writes the current version (`8`) |
+| Writer | Always writes the current version (`9`) |
 | Older file | Migrated forward one version at a time before any key is read |
-| Newer file | Opened with the tolerance rules of §2.2; the UI warns that saving rewrites it at version 8 and drops unknown keys |
+| Newer file | Opened with the tolerance rules of §2.2; the UI warns that saving rewrites it at version 9 and drops unknown keys |
 | Plugin id renames | Independent of `version` (§2.5) |
 
 | Migration | Change |
@@ -140,6 +141,7 @@ Keys that name another entry: `current`, `parent_index`,
 | 5 → 6 | None. Adds the choice binding shape (§5.10); nested slices: `parent: "slice"` with `parent_index` (§5.5) |
 | 6 → 7 | No key rewritten. Adds `tile_source.addressing` (§5.14); `inputs` on `palette` entries (§5.10); `match_parent` on slices (§5.5). `base_index` changes unit (§5.14): once the project's plugins are registered, a map whose format's engine counts records and states their shape by its record keys has its base re-counted from cells to records — exact where it is whole records that shift every index alike; otherwise the record its old start falls in, with a warning. Done once, by whatever opens the project, not by the migration itself |
 | 7 → 8 | None. Adds `compression_id` on `file` entries (§5.4) and `reshape_id` on `palette` entries (§5.7); `palette_row_base` and `font` are read on `palette` entries. Offsets of a child of a file with its own `compression_id` count in its decompressed stream (§5.5) |
+| 8 → 9 | None. Adds top-level `folders` (§4.1) |
 
 ## 4. Top level
 
@@ -150,8 +152,33 @@ Keys that name another entry: `current`, `parent_index`,
 | `entries` | array of Entry | no | `[]` | always | The entry list, in display order (§5.1) |
 | `hidden_pixel_presets` | array of id | no | `[]` | omitted when empty | Pixel presets hidden from the codec dropdown. Sorted. Non-string items ignored |
 | `pixel_aspect` | `[int, int]` | no | unset | omitted when unset | Pixel shape `[width, height]`, both > 0. Unset is distinct from `[1, 1]`: unset lets a container's hint apply |
+| `folders` | array of Folder | no | `[]` | omitted when empty | The Files list's folders, in display order among siblings (§4.1). Non-array reads as `[]` |
 
-Key order as written: `version`, `current`, `entries`, `hidden_pixel_presets`, `pixel_aspect`.
+Key order as written: `version`, `current`, `entries`, `hidden_pixel_presets`, `pixel_aspect`, `folders`.
+
+### 4.1 Folder record
+
+A folder groups rows of the Files list. It is not an entry and is never an entry ref target.
+
+| Key | Type | Required | Default | Written | Meaning |
+|---|---|---|---|---|---|
+| `name` | string | yes | | always | Display name |
+| `section` | `"pixels"` \| `"tilemap"` \| `"palette"` | one of `section` / `anchor` | | when section-scoped | Groups top-level rows under that section heading |
+| `anchor` | entry ref | one of `section` / `anchor` | | when anchor-scoped | Groups the children of that `file`, `palette` or `slice` entry |
+| `parent` | int | no | none | when nested | Index into `folders` of the enclosing folder. Same scope as this record |
+| `entries` | array of entry ref | no | `[]` | omitted when empty | The entries filed directly in this folder |
+
+| Condition | Result |
+|---|---|
+| Record not an object, `name` not a string | Record dropped; still counted for `parent` indices |
+| Both or neither of `section` / `anchor`, unknown `section`, `anchor` out of range or naming a `bookmark` or `composite` | Record dropped |
+| `parent` out of range, naming itself, a dropped record, a record of another scope, or part of a cycle | Record dropped |
+| Member of a dropped record | Loads in no folder |
+| `entries` item out of range | Item skipped |
+| Entry listed by several records | The last record wins |
+| Member not a row of the folder's scope | Shown outside the folder; not written back |
+
+Written: only folders whose `anchor` entry is in `entries`.
 
 ## 5. Entry
 

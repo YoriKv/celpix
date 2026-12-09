@@ -22,7 +22,7 @@ from __future__ import annotations
 
 #: The reader's own :data:`celpix.project.projectfile.PROJECT_VERSION`. A file
 #: claiming more than this is one a newer celPix wrote.
-KNOWN_PROJECT_VERSION = 8
+KNOWN_PROJECT_VERSION = 9
 
 # -- enumerations (celpix.project.workspace, celpix.core) ------------------
 #: ``EntryKind`` — how an entry is *bounded*.
@@ -64,7 +64,7 @@ PASSTHROUGH = {
 
 # -- key inventories -------------------------------------------------------
 TOP_LEVEL_KEYS = frozenset(
-    {"version", "current", "entries", "hidden_pixel_presets", "pixel_aspect"}
+    {"version", "current", "entries", "hidden_pixel_presets", "pixel_aspect", "folders"}
 )
 
 #: Every key an entry may legitimately carry, in any combination the rules

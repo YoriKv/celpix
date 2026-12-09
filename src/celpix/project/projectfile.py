@@ -69,6 +69,7 @@ from celpix.project.clipboard_payload import (
     inputs_payload,
     payload_session,
 )
+from celpix.project.folders import ANCHOR_KINDS, folder_scope
 from celpix.project.inputs import (
     Bindings,
     InputBinding,
@@ -82,6 +83,7 @@ from celpix.project.workspace import (
     Entry,
     EntryKind,
     EntrySession,
+    Folder,
     PaletteMode,
     PaletteSource,
     TileMode,
@@ -91,6 +93,7 @@ from celpix.project.workspace import (
     can_supply_palette,
     palette_source_for,
     path_exists,
+    section_kind,
 )
 
 # The project file's public surface, with the clipboard form beside it: a copy
@@ -127,7 +130,7 @@ __all__ = [
 # detail: an id names what an entry was opened *with*, so a rename with no
 # forwarding address resets that entry to pass-through, which reads as data
 # loss. That mapping lives in `plugins/aliases.py`.
-PROJECT_VERSION = 8
+PROJECT_VERSION = 9
 PROJECT_EXTENSION = ".celpix"
 
 # The two alphabet presets celPix used to ship, by the id an older project names
@@ -180,6 +183,10 @@ class LoadedProject:
     #: because a base already re-counted would be re-counted again as if it were
     #: still elements.
     bases_count_elements: bool = False
+    #: The Files list's folders, with every member entry's
+    #: :attr:`~celpix.project.workspace.Entry.folder` already set — what the
+    #: window hands :meth:`~celpix.project.workspace.Workspace.replace`.
+    folders: list[Folder] = field(default_factory=list)
 
 
 # -- saving ----------------------------------------------------------------
@@ -239,7 +246,46 @@ def project_dict(
     # project written before this existed byte-identical.
     if ws.pixel_aspect is not None:
         document["pixel_aspect"] = list(ws.pixel_aspect)
+    # Omitted with no folders, so a project that never made one is unchanged.
+    if ws.folders:
+        folders = (
+            _folders_list(ws, positions, registry)
+            if memo is None
+            else memo.folder_records(ws, positions, registry)
+        )
+        if folders:
+            document["folders"] = folders
     return document
+
+
+def _folders_list(
+    ws: Workspace, positions: dict[int, int], registry: Registry | None
+) -> list[dict[str, object]]:
+    """The live folders as records, membership and all.
+
+    Membership is written on the **folder** rather than on each entry, so an
+    entry's own record never changes when a row is filed. Only what the list
+    shows is written: a dormant folder (its anchor closed) and a membership that
+    no longer fits its row are session state, and a reader could do nothing with
+    either.
+    """
+    layout = ws.folder_layout_rows(registry)
+    shown = [f for f in ws.folders if f in layout.container]
+    index = {id(f): i for i, f in enumerate(shown)}
+    records: list[dict[str, object]] = []
+    for folder in shown:
+        record: dict[str, object] = {"name": folder.name}
+        if folder.section is not None:
+            record["section"] = folder.section.value
+        else:
+            record["anchor"] = positions[id(folder.anchor)]
+        if folder.parent is not None:
+            record["parent"] = index[id(folder.parent)]
+        members = layout.entries_in(folder)
+        if members:
+            record["entries"] = [positions[id(e)] for e in members]
+        records.append(record)
+    return records
 
 
 class EntryDictMemo:
@@ -279,12 +325,54 @@ class EntryDictMemo:
         # reused by a later object can never match a stale row.
         self._dicts: dict[int, tuple[Entry, tuple[object, ...], dict[str, object]]]
         self._dicts = {}
+        # What the folder records were last built from, and the records.
+        self._folders: tuple[tuple[object, ...], list[dict[str, object]]] | None
+        self._folders = None
 
     def clear(self) -> None:
         """Forget everything — a closed project's entries are no longer held."""
         self._shared = None
         self._registry = None
         self._dicts = {}
+        self._folders = None
+
+    def folder_records(
+        self, ws: Workspace, positions: dict[int, int], registry: Registry | None
+    ) -> list[dict[str, object]]:
+        """:func:`_folders_list`, reused while nothing it reads has changed.
+
+        Building the records lays the whole list out, which resolves a path per
+        entry — as much again as the entries cost with the memo, paid on every
+        ask once a project has one folder. The key is everything the layout
+        reads: the entries in order with what decides each one's parent and
+        folder, and the folders in order with their names, scopes and parents.
+        A **composite** adds the section it is filed under, asked outright,
+        because that follows its pieces' formats rather than anything of its own.
+
+        Entries and folders compare by identity and are held by the key, so an
+        id reused by a later object can never match.
+        """
+        key = (
+            registry,
+            tuple(
+                (
+                    e,
+                    e.kind,
+                    e.path,
+                    e.parent_kind,
+                    e.parent_entry,
+                    e.folder,
+                    section_kind(e, registry)
+                    if e.kind is EntryKind.COMPOSITE
+                    else e.content_kind,
+                )
+                for e in ws.entries
+            ),
+            tuple((f, f.name, f.section, f.anchor, f.parent) for f in ws.folders),
+        )
+        if self._folders is None or self._folders[0] != key:
+            self._folders = (key, _folders_list(ws, positions, registry))
+        return self._folders[1]
 
     def entry_dicts(
         self,
@@ -686,6 +774,7 @@ def load_project(path: str) -> LoadedProject:
     _bind_composite_pieces(data.get("entries", []), parsed)
     _bind_palette_entries(data.get("entries", []), parsed)
     _bind_inputs(data.get("entries", []), parsed)
+    folders = _folders_from(data.get("folders"), parsed)
     index = _int(data.get("current"), -1)
     current = _parsed_at(parsed, index)
     if current is not None and not current.kind.has_document:
@@ -714,7 +803,80 @@ def load_project(path: str) -> LoadedProject:
         # None for a missing or malformed ratio, which is the same state a
         # project that has never been asked is in: the hint gets to answer.
         pixel_aspect=parse_aspect(data.get("pixel_aspect")),
+        folders=folders,
     )
+
+
+_SECTIONS_BY_NAME = {kind.value: kind for kind in ContentKind}
+
+
+def _folders_from(raw: object, parsed: list[Entry | None]) -> list[Folder]:
+    """The ``folders`` records as folders, their members' ``folder`` set.
+
+    Tolerant the way :func:`_bind_slice_parents` is, record by record: one whose
+    name is not text, whose section is unknown, whose anchor names no row that
+    can hold children, that names both scopes or neither, or whose parent is
+    missing, dropped, of another scope or part of a loop, is **dropped** — and a
+    record that names a dropped one as its parent goes with it. Its members are
+    simply left in no folder. A member index naming nothing is skipped on its
+    own; a membership that does not fit its row is kept, and shows the row at
+    the root of its group (:meth:`~celpix.project.workspace.Workspace.folder_of`).
+    """
+    if not isinstance(raw, list):
+        return []
+    built: list[Folder | None] = []
+    parents: list[int | None] = []
+    for record in raw:
+        folder = None
+        parent = None
+        if isinstance(record, dict) and isinstance(record.get("name"), str):
+            section = _SECTIONS_BY_NAME.get(record.get("section"))
+            at = _int(record.get("anchor"), None) if "anchor" in record else None
+            anchor = _parsed_at(parsed, at)
+            if anchor is not None and anchor.kind not in ANCHOR_KINDS:
+                anchor = None
+            named = ("section" in record) + ("anchor" in record)
+            if named == 1 and (section is not None or anchor is not None):
+                folder = Folder(record["name"], section=section, anchor=anchor)
+                parent = _int(record.get("parent"), -1) if "parent" in record else None
+        built.append(folder)
+        parents.append(parent)
+    # Parents bound until nothing changes: dropping one record can orphan the
+    # records nested in it, which are then dropped in turn.
+    changed = True
+    while changed:
+        changed = False
+        for i, folder in enumerate(built):
+            at = parents[i]
+            if folder is None or at is None:
+                continue
+            parent = built[at] if 0 <= at < len(built) and at != i else None
+            if parent is None or folder_scope(parent) is not folder_scope(folder):
+                built[i] = None
+                changed = True
+            else:
+                folder.parent = parent
+    # A loop has every member pointing at a live record, so only a walk sees it:
+    # a chain that repeats before it reaches the root is a loop, or hangs off one.
+    alive: set[int] = set()
+    for folder in built:
+        seen: set[int] = set()
+        node = folder
+        while node is not None and id(node) not in seen:
+            seen.add(id(node))
+            node = node.parent
+        if folder is not None and node is None:
+            alive.add(id(folder))
+    kept = [f for f in built if f is not None and id(f) in alive]
+    for record, folder in zip(raw, built, strict=True):
+        if folder is None or id(folder) not in alive:
+            continue
+        members = record.get("entries")
+        for item in members if isinstance(members, list) else ():
+            entry = _parsed_at(parsed, _int(item, None))
+            if entry is not None:
+                entry.folder = folder
+    return kept
 
 
 def _entry_from_dict(raw: dict[str, object], base_dir: str) -> Entry:

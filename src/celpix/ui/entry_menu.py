@@ -1,11 +1,12 @@
 """The Files dock's context menu: what a right-click on a row offers.
 
-Every row is one of five kinds and each builds its own menu, in the same groups
-top to bottom (:meth:`EntryMenuMixin._show_menu`); the rows the kinds share are
-built once each by the ``_add_*`` builders, so two kinds cannot disagree about
-one action's label, key or rule for being live. The menu never acts: every row
-emits one of the panel's signals with the right-clicked entry, and the window
-answers.
+Every entry row is one of five kinds and each builds its own menu, in the same
+groups top to bottom (:meth:`EntryMenuMixin._show_menu`); the rows the kinds
+share are built once each by the ``_add_*`` builders, so two kinds cannot
+disagree about one action's label, key or rule for being live. A folder row and
+a section heading have short menus of their own — making, naming and removing
+folders. The menu never acts: every row emits one of the panel's signals with
+the right-clicked entry or folder, and the window answers.
 
 Mixed into :class:`~celpix.ui.file_list_panel.FileListPanel`, whose signals,
 selection and ``_current`` it reads.
@@ -22,12 +23,13 @@ from celpix.core.capabilities import Capability, ContentKind
 from celpix.project.workspace import (
     Entry,
     EntryKind,
+    Folder,
     SortKey,
     can_supply_palette,
     is_composable,
 )
 from celpix.ui import clipboard
-from celpix.ui.entry_tree import DUPLICATE_KEY
+from celpix.ui.entry_tree import DUPLICATE_KEY, FOLDER_ROLE
 
 __all__ = ["EntryMenuMixin"]
 
@@ -326,8 +328,8 @@ class EntryMenuMixin:
         """Move Up / Move Down and the Sort submenu, on every kind of row.
 
         ``moving`` is what the two move rows act on — the clicked row, or the
-        whole selection when the click landed inside one. They are two of the
-        three rows a multi-row selection leaves live, so they are handed back for
+        whole selection when the click landed inside one. They are among the
+        rows a multi-row selection leaves live, so they are handed back for
         :meth:`_only_these_live` to spare.
 
         Every row's place in the list is the user's, so every row can be moved —
@@ -386,6 +388,83 @@ class EntryMenuMixin:
                 sort, "&Offset", self.sort_requested.emit, entry, SortKey.OFFSET
             )
         return live
+
+    def _add_folder_actions(self, menu: QMenu, entry: Entry) -> list[QAction]:
+        """Group in New Folder and the Move to Folder submenu, on every kind of
+        row; both act on the clicked row or the whole selection it is part of,
+        folders in the selection included, and are handed back live for a
+        multi-row selection.
+
+        **Group** needs the rows side by side in one group, since that is where
+        the folder it makes goes. **Move to Folder** needs them in one scope —
+        one heading, or one row's children — and lists that scope's folders,
+        a nested one as its path; a folder being moved is not offered as a
+        place to move it, nor is anything inside it.
+
+        No mnemonic on Move to Folder on a file's or a palette's row: every
+        letter of the label is spoken for there (M by Show in File Manager).
+        """
+        rows = self.selected_rows()
+        acting = rows if len(rows) > 1 and any(r is entry for r in rows) else [entry]
+        group = self._entry_action(
+            menu,
+            "&Group in New Folder\tCtrl+G",
+            self.group_requested.emit,
+            acting,
+            enabled=self.shared_container(acting),
+        )
+        sub = menu.addMenu(
+            "Move to Folder"
+            if entry.kind in (EntryKind.FILE, EntryKind.PALETTE)
+            else "&Move to Folder"
+        )
+        layout = self._folder_layout()
+        scoped = layout is not None and self.shared_scope(acting)
+        if scoped:
+            moving = {id(row) for row in acting}
+
+            def inside_moving(folder: Folder | None) -> bool:
+                while folder is not None:
+                    if id(folder) in moving:
+                        return True
+                    folder = folder.parent
+                return False
+
+            # The folder every acting row already sits directly in is shown but
+            # dead: choosing it would be a step that moves nothing.
+            homes = {id(layout.container.get(r)) for r in acting}
+            for folder in layout.folders_in(layout.scope[entry]):
+                if inside_moving(folder):
+                    continue
+                path, node = [], folder
+                while node is not None:
+                    path.insert(0, node.name)
+                    node = node.parent
+                # Doubled so a name holding "&" shows it rather than a mnemonic.
+                label = " / ".join(path).replace("&", "&&")
+                self._entry_action(
+                    sub,
+                    label,
+                    self.move_to_folder_requested.emit,
+                    acting,
+                    folder,
+                    enabled=homes != {id(folder)},
+                )
+            if any(isinstance(layout.container.get(r), Folder) for r in acting):
+                sub.addSeparator()
+                self._entry_action(
+                    sub,
+                    "&Out of Folder",
+                    self.move_to_folder_requested.emit,
+                    acting,
+                    None,
+                )
+        # Dead rather than missing when there is nowhere to go, as Sort by is:
+        # the same rows with a folder beside them would move.
+        sub.setEnabled(
+            scoped and any(not a.isSeparator() and a.isEnabled() for a in sub.actions())
+        )
+        return [group, sub.menuAction(), *sub.actions()]
 
     def _add_clipboard_actions(self, menu: QMenu, entry: Entry) -> None:
         """Cut / Copy / Paste / Duplicate, on every kind of row.
@@ -447,7 +526,7 @@ class EntryMenuMixin:
         The multi-row selection gate. Applied over a finished menu rather than
         threaded through the twenty builders above, because the question it asks
         is not any one row's — it is "does this action name one entry?", and the
-        answer is yes for all of them but the three handed in. Written the other
+        answer is yes for all of them but the ones handed in. Written the other
         way round, every builder would carry a copy of the same clause and a new
         row would join the menu live by default, which is the wrong default.
 
@@ -471,12 +550,73 @@ class EntryMenuMixin:
             if not any(action is spared for spared in live):
                 action.setEnabled(False)
 
+    def _show_folder_menu(self, folder: Folder, pos) -> None:  # noqa: ANN001
+        """A folder row's menu: a folder inside it, its name, and taking it
+        away — which keeps what it holds, as the label says, since removing an
+        entry row does not.
+
+        Move Up/Down and Remove act on every selected folder when the click is
+        among them, and are the rows left live then. A move steps the folders
+        among their sibling folders only, live while any of them has somewhere
+        to go (:meth:`folder_move_orders`). The key hints are display-only, the
+        working keys being the tree's, for the reason :meth:`_add_order_actions`
+        gives.
+        """
+        picked = self.selected_folders()
+        acting = (
+            picked if len(picked) > 1 and any(f is folder for f in picked) else [folder]
+        )
+        menu = QMenu(self)
+        self._entry_action(menu, "New &Folder", self.new_folder_requested.emit, folder)
+        self._entry_action(menu, "Re&name…", self.begin_folder_rename, folder)
+        menu.addSeparator()
+        live = [
+            self._entry_action(
+                menu,
+                label,
+                self.move_requested.emit,
+                acting,
+                delta,
+                enabled=bool(self.folder_move_orders(acting, delta)),
+            )
+            for label, delta in (("M&ove Up\tAlt+Up", -1), ("Move &Down\tAlt+Down", 1))
+        ]
+        menu.addSeparator()
+        remove = self._entry_action(
+            menu,
+            f"&Remove {len(acting)} Folders (Keep Contents)"
+            if len(acting) > 1
+            else "&Remove Folder (Keep Contents)",
+            self.remove_folders_requested.emit,
+            acting,
+            shortcut=QKeySequence.StandardKey.Delete,
+        )
+        if len(acting) > 1:
+            self._only_these_live(menu, [*live, remove])
+        menu.exec(self._tree.viewport().mapToGlobal(pos))
+        menu.deleteLater()  # for the reason _show_menu gives
+
+    def _show_heading_menu(self, item, pos) -> None:  # noqa: ANN001
+        """A section heading's menu: a new folder directly under it."""
+        kind = next((k for k, header in self._sections.items() if header is item), None)
+        if kind is None:
+            return
+        menu = QMenu(self)
+        self._entry_action(menu, "New &Folder", self.new_folder_requested.emit, kind)
+        menu.exec(self._tree.viewport().mapToGlobal(pos))
+        menu.deleteLater()
+
     def _show_menu(self, pos) -> None:
         item = self._tree.itemAt(pos)
         if item is None:
             return
         entry: Entry | None = item.data(0, Qt.ItemDataRole.UserRole)
-        if entry is None:  # the Palettes header has no actions
+        if entry is None:
+            folder = item.data(0, FOLDER_ROLE)
+            if folder is not None:
+                self._show_folder_menu(folder, pos)
+            else:
+                self._show_heading_menu(item, pos)
             return
         # A right-click inside a multi-row selection keeps it (Qt's own rule), and
         # then the menu is about the set: Remove and the two moves act on all of
@@ -601,6 +741,7 @@ class EntryMenuMixin:
         if new_composite is not None:
             live.append(new_composite)
         live += self._add_order_actions(menu, entry, acting)
+        live += self._add_folder_actions(menu, entry)
         # Paste Inputs is the fourth row a multi-row selection leaves live: it
         # lands on every selected row, which is the whole reason it exists.
         if paste_inputs is not None:
