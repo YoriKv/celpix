@@ -53,9 +53,16 @@ slot, so the sheets after it stay in the correct place.
 2. **File ▸ New Composite View…**. Name it `THE END sprites`.
 3. In **Add source…**, pick `GFX2C`, then `GFX30`.
 4. Click **Add blank**.
-5. Set the **Bytes** of the blank to 1536. This is 64 tiles of 3bpp, 24 bytes a
-   tile.
+5. Change **Blank** to **Blank up to**, and set the position to `1800` (hex).
+   This is where the third slot starts: two slots of 128 tiles, 24 bytes a tile
+   at 3bpp. **Bytes** shows the length that is left: `$600`, the 64 tiles that
+   `GFX30` does not fill.
 6. Add `GFX2D` and `GFX0E`.
+
+A **Blank up to** piece ends at a position, so you do not have to know how big
+the sheet before it is. If that sheet changes size, the sheets after the blank
+stay in place. If the pieces above already go past the position, **Bytes** says
+so in red, and the blank is empty. A plain **Blank** is a fixed number of bytes.
 
 ![Add blank](images/vram-blank-sized.png)
 
