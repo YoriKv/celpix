@@ -1421,7 +1421,10 @@ def _pieces_list(entry: Entry, positions: dict[int, int]) -> list[dict[str, obje
     which shape the piece is:
 
     - A **pad** writes ``length`` and no ``entry_index``: it names nothing, and
-      its length is the whole of it.
+      its length is the whole of it. A pad that runs **up to a position** writes
+      ``until`` instead — the byte of the composite it ends at — and no
+      ``length``, since its length depends on the runs before it; ``measured``
+      beside it where nonzero, as a source writes it.
     - A **whole-entry** source writes ``entry_index`` and ``measured`` — how many
       bytes the run last resolved to, which is what lets a composite keep its
       shape when that piece cannot be read on the next open.
@@ -1439,6 +1442,12 @@ def _pieces_list(entry: Entry, positions: dict[int, int]) -> list[dict[str, obje
     out: list[dict[str, object]] = []
     for piece in entry.pieces:
         data: dict[str, object] = {}
+        if piece.pads_until:
+            data["until"] = piece.until
+            if piece.measured:
+                data["measured"] = piece.measured
+            out.append(data)
+            continue
         if piece.is_pad:
             data["length"] = piece.extent
             out.append(data)
@@ -1481,10 +1490,17 @@ def _pieces_from(raw: dict) -> list[tuple[CompositePiece, int]]:
         length = max(0, _int(item.get("length"), 0) or 0)
         offset = max(0, _int(item.get("offset"), 0) or 0)
         measured = max(0, _int(item.get("measured"), 0) or 0)
+        at = _int(item.get("entry_index"), -1)
+        # A position to pad up to belongs to a pad alone. A source that carries
+        # one ignores it, and so does a source that fails to resolve — it
+        # becomes a pad of its recorded size, not one up to a stale position.
+        until = 0 if "entry_index" in item else max(0, _int(item.get("until"), 0) or 0)
         out.append(
             (
-                CompositePiece(offset=offset, length=length, measured=measured),
-                _int(item.get("entry_index"), -1),
+                CompositePiece(
+                    offset=offset, length=length, measured=measured, until=until
+                ),
+                at,
             )
         )
     return out

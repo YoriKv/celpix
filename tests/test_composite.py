@@ -86,6 +86,45 @@ def test_pieces_are_joined_in_order_with_pads_holding_their_place(tmp_path) -> N
     ]
 
 
+def test_a_pad_up_to_a_position_holds_the_next_piece_there(tmp_path) -> None:
+    """A pad that runs up to a position is what keeps the run after it at the
+    address the upload table names, whatever the runs ahead of it hold — and a
+    buffer already past that position is reported, never cut short."""
+    reg = default_registry()
+    ws = Workspace()
+    after = ws.open_file(str(_tiles(tmp_path, "after.chr", 1, 0x44)))
+    after.session = _session()
+    composite = _composite_of(ws, "w")
+    pad = CompositePiece(until=TILE * 8)
+    for tiles in (2, 5):
+        before = ws.open_file(str(_tiles(tmp_path, f"{tiles}.chr", tiles, 0x11)))
+        before.session = _session()
+        composite.pieces = (CompositePiece(before), pad, CompositePiece(after))
+
+        layout = composite_layout(composite, reg, ws)
+
+        assert layout.data[TILE * 8 :] == bytes([0x44]) * TILE
+        assert not layout.problems
+        # The length it came to is a measurement; the request stays the position.
+        assert (layout.pieces[1].length, layout.pieces[1].measured) == (
+            0,
+            TILE * (8 - tiles),
+        )
+
+    big = ws.open_file(str(_tiles(tmp_path, "big.chr", 9, 0x11)))
+    big.session = _session()
+    composite.pieces = (CompositePiece(big), pad, CompositePiece(after))
+
+    layout = composite_layout(composite, reg, ws)
+
+    assert layout.data == bytes([0x11]) * (TILE * 9) + bytes([0x44]) * TILE
+    assert layout.pieces[1].measured == 0
+    assert layout.problems == (
+        "The blank run up to 0x000100 starts at 0x000120, 0x20 bytes past it, "
+        "so it is empty",
+    )
+
+
 def test_a_piece_that_ends_mid_tile_is_padded_out_and_says_so(tmp_path) -> None:
     """A composite exists to give a map one predictable index space, so a source that
     does not fill a whole tile is rounded up rather than left to put everything
@@ -568,7 +607,7 @@ def test_the_dialog_lays_out_the_index_space_and_refuses_a_composite(
     # The byte a run starts on, and the same place as a tile index.
     assert [r.text(0) for r in rows] == ["0x000000", "0x000080", "0x0000E0"]
     assert [r.text(1) for r in rows] == ["0", "4", "7"]
-    assert [r.text(2) for r in rows] == ["a.chr", "(blank)", "b.chr"]
+    assert [r.text(2) for r in rows] == ["a.chr", "", "b.chr"]
     assert "11 tiles" in dialog._total.text()
     # The composite itself is not on offer, and neither would another composite be.
     assert [e.name for e in dialog._candidates] == ["a.chr", "b.chr"]
@@ -1009,6 +1048,38 @@ def test_a_ranged_piece_round_trips_through_a_project(tmp_path) -> None:
     assert (piece.offset, piece.length, piece.is_ranged) == (TILE * 6, TILE * 2, True)
 
 
+def test_a_pad_up_to_a_position_round_trips_through_a_project(tmp_path) -> None:
+    """The position is the request and is stored as one; the length it came to
+    is only ``measured``, so no ``length`` is written to be read back as a
+    fixed pad. On a source, a stray ``until`` means nothing."""
+    ws = Workspace()
+    source = ws.open_file(str(_tiles(tmp_path, "a.chr", 2, 0x11)))
+    source.session = _session()
+    composite = _composite_of(
+        ws,
+        "w",
+        CompositePiece(source, measured=TILE * 2),
+        CompositePiece(until=TILE * 8, measured=TILE * 6),
+    )
+    composite.session = _session()
+    path = tmp_path / "p.celpix"
+    projectfile.save_project(ws, str(path))
+
+    document = json.loads(path.read_text())
+    assert document["entries"][1]["pieces"][1] == {
+        "until": TILE * 8,
+        "measured": TILE * 6,
+    }
+
+    document["entries"][1]["pieces"][0]["until"] = TILE * 4
+    path.write_text(json.dumps(document))
+    loaded = projectfile.load_project(str(path))
+    assert loaded.entries[1].pieces == (
+        CompositePiece(loaded.entries[0], measured=TILE * 2),
+        CompositePiece(until=TILE * 8, measured=TILE * 6),
+    )
+
+
 def test_painting_a_composite_leaves_the_composite_itself_clean(
     qtbot, tmp_path
 ) -> None:
@@ -1091,6 +1162,51 @@ def test_ok_on_an_unchanged_list_with_a_pad_changes_nothing(qtbot, tmp_path) -> 
     after = CompositeParams(dialog._name.text(), dialog.pieces())
     assert after != before
     assert after.pieces[1].length == TILE * 3
+
+
+def test_switching_a_blank_row_to_up_to_and_back_moves_nothing(qtbot, tmp_path) -> None:
+    """Either way a blank row is sized, switching carries over what it already
+    produces — the position it ends at, or the length it comes to — so no row
+    after it moves. "Blank up to" hands back the position as the request and
+    no length, and its shown length follows the rows above it."""
+    from celpix.ui.composite_dialog import CompositeDialog
+
+    window, first, second, composite = _window_with_composite(qtbot, tmp_path)
+    dialog = CompositeDialog(
+        entry=composite,
+        candidates=list(window._workspace.entries),
+        measure_unit=lambda _palette: (TILE, "Tile"),
+        measure=lambda piece: piece,
+        name="window",
+        pieces=(
+            CompositePiece(first, measured=TILE * 4),
+            CompositePiece(length=TILE * 3),
+            CompositePiece(second, measured=TILE * 4),
+        ),
+    )
+    qtbot.addWidget(dialog)
+    pad_row = dialog._items()[1]
+    cell = dialog._list.itemWidget(pad_row, 2)
+
+    def starts() -> list[str]:
+        return [r.text(0) for r in dialog._items()]
+
+    assert starts() == ["0x000000", "0x000080", "0x0000E0"]
+    cell.mode.setCurrentIndex(1)
+    assert starts() == ["0x000000", "0x000080", "0x0000E0"]
+    assert pad_row.text(3) == "0x000060"
+    assert dialog.pieces()[1] == CompositePiece(until=TILE * 7)
+
+    # A row above it shrinking leaves the run after it where it was.
+    dialog._list.setCurrentItem(dialog._items()[0])
+    dialog._remove_selected()
+    assert starts() == ["0x000000", "0x0000E0"]
+    assert dialog._items()[0].text(3) == "0x0000E0"
+
+    cell = dialog._list.itemWidget(dialog._items()[0], 2)
+    cell.mode.setCurrentIndex(0)
+    assert starts() == ["0x000000", "0x0000E0"]
+    assert dialog.pieces()[0] == CompositePiece(length=TILE * 7)
 
 
 def test_a_composite_assembles_at_the_default_when_its_format_is_missing(

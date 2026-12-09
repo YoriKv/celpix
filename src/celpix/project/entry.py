@@ -327,7 +327,9 @@ class CompositePiece:
     (``docs/design/composite-entry.md``). Two shapes are meaningful: an ``entry``
     contributing its pixel bytes — all of them, or a range — or, with ``entry``
     None, a **pad** of blank bytes standing for a hole in the tile window being
-    reproduced.
+    reproduced. A pad is either ``length`` bytes long, or — with ``until`` set —
+    runs **up to byte** ``until`` of the composite, so the run after it lands
+    there whatever size the runs before it turn out to be (:attr:`pads_until`).
 
     What a source contributes is its **resolved** bytes: what it looks like once
     its own container, reshape and decompressor have run, which is what would
@@ -366,8 +368,10 @@ class CompositePiece:
 
     ``measured`` is how many bytes the last successful assembly actually
     produced. It is a **cache**, not a request, and it is separate from ``length``
-    so that a refresh can never overwrite what the user asked for. Two things
-    need it:
+    and ``until`` so that a refresh can never overwrite what the user asked for —
+    which is also why a pad running up to a position carries ``length`` 0: its
+    request is the position, and the length that came to is a measurement. Two
+    things need it:
 
     - A piece whose entry is **closed or unreadable** contributes that many blank
       bytes rather than nothing, so the composite does not silently renumber
@@ -384,11 +388,19 @@ class CompositePiece:
     offset: int = 0
     length: int = 0
     measured: int = 0
+    # A byte position in the composite this pad runs up to; 0 for a pad of a
+    # fixed ``length``. Means nothing on a source piece.
+    until: int = 0
 
     @property
     def is_pad(self) -> bool:
         """Whether this run stands for a hole rather than naming a source."""
         return self.entry is None
+
+    @property
+    def pads_until(self) -> bool:
+        """Whether this is a pad that runs up to a position rather than a length."""
+        return self.is_pad and self.until > 0
 
     @property
     def is_ranged(self) -> bool:
@@ -403,7 +415,9 @@ class CompositePiece:
         the last measurement otherwise. That order is what makes a ranged piece
         answer for itself before its source has ever been read, and what keeps a
         whole-entry piece answering with the size its entry actually turned out
-        to be rather than a stale guess.
+        to be rather than a stale guess. A pad running up to a position has no
+        length to request — it depends on every run before it — so it answers
+        with what it last came to.
         """
         if self.length > 0:
             return self.length

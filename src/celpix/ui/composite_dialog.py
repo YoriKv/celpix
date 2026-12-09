@@ -31,7 +31,11 @@ no bytes itself: a source added here is sized by the caller's ``measure``, which
 assembles it the way the view will. A hole has no entry to speak for it — the
 tile windows this exists to reproduce have gaps (a console loads one span, skips
 the next), and that length is what keeps every piece after it on the index the
-maps expect.
+maps expect. A blank row states it one of two ways: **Blank**, a length, or
+**Blank up to**, the byte position of the view the run ends at — the upload
+table's next address, which holds the run after it there whatever the runs above
+turn out to hold. The second's length is derived from the rows above it, so it
+is shown rather than edited, and a row already past its position says so.
 """
 
 from __future__ import annotations
@@ -41,6 +45,7 @@ from dataclasses import replace
 from typing import Any
 
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QComboBox,
@@ -63,11 +68,13 @@ from PySide6.QtWidgets import (
 from celpix.core.address import format_hex
 from celpix.project.workspace import CompositePiece, Entry, can_compose
 from celpix.ui.searchable_combo import SearchableComboBox
+from celpix.ui.theme import WARNING_INK
 from celpix.ui.widgets import (
     ErrorLabel,
     add_labelled,
     counted,
     dialog_buttons,
+    hex_spin,
     run_modal,
     select_only,
 )
@@ -103,6 +110,46 @@ class _ActionPicker(SearchableComboBox):
         if self.currentIndex() < 0:
             option.currentText = self.placeholderText()
         painter.drawControl(QStyle.ControlElement.CE_ComboBoxLabel, option)
+
+
+class _BlankCell(QWidget):
+    """A blank row's Source cell: which way the run is sized, and its position.
+
+    **Blank** is a fixed length, edited in the row's length column; **Blank up
+    to** runs to a byte position of the view, which ``target`` holds and which
+    only shows in that mode.
+    """
+
+    def __init__(self, piece: CompositePiece, step: int) -> None:
+        super().__init__()
+        self.mode = QComboBox()
+        self.mode.addItem("Blank", False)
+        self.mode.addItem("Blank up to", True)
+        self.mode.setToolTip(
+            "• Blank - a run of a fixed length\n"
+            "• Blank up to - a run that ends at a byte position,\n"
+            "  so the run after it starts there"
+        )
+        self.target = hex_spin(
+            1,
+            MAX_PAD_BYTES,
+            "Byte position in the view this run ends at\n"
+            "The run after it starts there,\n"
+            "whatever the runs above it hold",
+            max(1, piece.until),
+        )
+        self.target.setSingleStep(step)
+        row = QHBoxLayout(self)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.addWidget(self.mode)
+        row.addWidget(self.target)
+        row.addStretch(1)
+        self.mode.setCurrentIndex(1 if piece.pads_until else 0)
+        self.target.setVisible(piece.pads_until)
+
+    def up_to(self) -> bool:
+        """Whether the run is sized by a position rather than a length."""
+        return bool(self.mode.currentData())
 
 
 class CompositeParams:
@@ -300,14 +347,14 @@ class CompositeDialog(QDialog):
         item.setData(0, Qt.ItemDataRole.UserRole, piece.entry)
         item.setData(1, Qt.ItemDataRole.UserRole, piece)
         if piece.is_pad:
-            spin = QSpinBox()
-            spin.setRange(1, MAX_PAD_BYTES)
-            spin.setSingleStep(self._unit_bytes)  # one unit a click
-            spin.setValue(max(1, piece.extent))
-            spin.setToolTip("Length of the blank run in bytes")
-            spin.valueChanged.connect(self._refresh)
-            self._list.setItemWidget(item, 3, spin)
-            item.setText(2, "(blank)")
+            cell = _BlankCell(piece, self._unit_bytes)
+            cell.mode.currentIndexChanged.connect(
+                lambda *_: self._on_blank_mode_changed(item)
+            )
+            cell.target.valueChanged.connect(self._refresh)
+            self._list.setItemWidget(item, 2, cell)
+            if not piece.pads_until:
+                self._list.setItemWidget(item, 3, self._length_spin(piece.extent))
         else:
             name = piece.entry.name if piece.entry is not None else "(missing)"
             # A range says so in the Source column, because the row is otherwise
@@ -319,6 +366,63 @@ class CompositeDialog(QDialog):
             item.setText(2, name)
         select_only(self._list, item)
         self._refresh()
+
+    def _length_spin(self, length: int) -> QSpinBox:
+        """The length column's spin for a fixed blank run."""
+        spin = QSpinBox()
+        spin.setRange(1, MAX_PAD_BYTES)
+        spin.setSingleStep(self._unit_bytes)  # one unit a click
+        spin.setValue(max(1, length))
+        spin.setToolTip("Length of the blank run in bytes")
+        spin.valueChanged.connect(self._refresh)
+        return spin
+
+    def _on_blank_mode_changed(self, item: QTreeWidgetItem) -> None:
+        """Switch a blank row between a length and a position, moving nothing.
+
+        Each direction carries over what the row already produces: to **Blank up
+        to**, the position the run ends at now; to **Blank**, the length it comes
+        to now (at least 1, the least a fixed run may be).
+        """
+        cell = self._list.itemWidget(item, 2)
+        at = self._start_of(item)
+        if cell.up_to():
+            spin = self._list.itemWidget(item, 3)
+            cell.target.blockSignals(True)
+            cell.target.setValue(at + spin.value())
+            cell.target.blockSignals(False)
+            self._list.removeItemWidget(item, 3)
+        else:
+            length = max(0, cell.target.value() - at)
+            self._list.setItemWidget(item, 3, self._length_spin(length))
+        cell.target.setVisible(cell.up_to())
+        self._refresh()
+
+    def _start_of(self, item: QTreeWidgetItem) -> int:
+        """The byte ``item``'s run starts at — read from the rows above it only."""
+        return self._layout(stop=item)[-1][1]
+
+    def _layout(
+        self, stop: QTreeWidgetItem | None = None
+    ) -> list[tuple[QTreeWidgetItem | None, int, int]]:
+        """``(item, at, length)`` for every row, ending in ``(None, total, 0)``.
+
+        A "Blank up to" row's length is what the rows above it leave to its
+        position, which is the one length here that is not the row's own.
+        ``stop`` ends the walk before that row, its start as the last ``at`` —
+        so a row in the middle of switching is never read.
+        """
+        out: list[tuple[QTreeWidgetItem | None, int, int]] = []
+        at = 0
+        for item in self._items():
+            if item is stop:
+                break
+            piece = self._piece_of(item)
+            length = max(0, piece.until - at) if piece.pads_until else piece.extent
+            out.append((item, at, length))
+            at += length
+        out.append((None, at, 0))
+        return out
 
     def _items(self) -> list[QTreeWidgetItem]:
         root = self._list.invisibleRootItem()
@@ -332,17 +436,21 @@ class CompositeDialog(QDialog):
         and rebuilding the piece from the columns would lose the range a project
         stated.
 
-        A blank row's length is the one thing it does own — its spin *is* the
-        answer — so that alone is written over the row's original piece. Building
-        a fresh one instead would drop an assembled pad's ``measured``, and OK on
-        an untouched list would then differ from the entry it was opened on and
-        land a no-op on the undo stack.
+        A blank row's size is the one thing it does own — its length spin, or
+        its position — so that alone is written over the row's original piece,
+        with the other set to 0. Building a fresh one instead would drop an
+        assembled pad's ``measured``, and OK on an untouched list would then
+        differ from the entry it was opened on and land a no-op on the undo
+        stack.
         """
         original = item.data(1, Qt.ItemDataRole.UserRole)
         entry = item.data(0, Qt.ItemDataRole.UserRole)
         if entry is None:
+            cell = self._list.itemWidget(item, 2)
+            if cell.up_to():
+                return replace(original, length=0, until=cell.target.value())
             spin = self._list.itemWidget(item, 3)
-            return replace(original, length=spin.value() if spin is not None else 1)
+            return replace(original, length=spin.value(), until=0)
         return original
 
     def pieces(self) -> tuple[CompositePiece, ...]:
@@ -365,9 +473,12 @@ class CompositeDialog(QDialog):
         self._unit_bytes = max(1, unit_bytes)
         self._list.headerItem().setText(1, self._unit_label)
         for item in self._items():
-            spin = self._list.itemWidget(item, 3)
-            if isinstance(spin, QSpinBox):
-                spin.setSingleStep(self._unit_bytes)
+            for column in (2, 3):
+                widget = self._list.itemWidget(item, column)
+                if isinstance(widget, _BlankCell):
+                    widget.target.setSingleStep(self._unit_bytes)
+                elif isinstance(widget, QSpinBox):
+                    widget.setSingleStep(self._unit_bytes)
         self._refresh()
 
     def _refresh(self) -> None:
@@ -378,19 +489,33 @@ class CompositeDialog(QDialog):
         changes the answer for everything after it, which is precisely the thing
         the columns exist to show.
         """
-        at = 0
-        for item in self._items():
+        *rows, (_none, at, _zero) = self._layout()
+        for item, start, length in rows:
             piece = self._piece_of(item)
             # Hex for the byte, because that is how an upload table is written;
             # decimal for the tile, because that is how a cell counts. A run that
             # does not land on a tile boundary says so with a "+", which is the
             # only warning the dialog can give without reading anything.
-            item.setText(0, format_hex(at))
-            tile, over = divmod(at, self._unit_bytes)
+            item.setText(0, format_hex(start))
+            tile, over = divmod(start, self._unit_bytes)
             item.setText(1, f"{tile}+" if over else str(tile))
-            if not piece.is_pad:
-                item.setText(3, format_hex(piece.extent))
-            at += piece.extent
+            text, tip, ink = "", "", None
+            if piece.pads_until and start > piece.until:
+                # The rows above already end past the position, and the view
+                # will not cut them short: the run is empty, and every row
+                # after it is further on than this one asked for.
+                past = format_hex(start - piece.until, None)
+                text = f"{format_hex(0)}  {past} past it"
+                tip = (
+                    f"The rows above end {past} bytes past\n"
+                    f"{format_hex(piece.until)}, so this run is empty"
+                )
+                ink = QBrush(WARNING_INK)
+            elif not piece.is_pad or piece.pads_until:
+                text = format_hex(length)
+            item.setText(3, text)
+            item.setToolTip(3, tip)
+            item.setData(3, Qt.ItemDataRole.ForegroundRole, ink)
         tiles = counted(at // self._unit_bytes, self._unit_label.lower())
         self._total.setText(f"{format_hex(at, None)} bytes ({tiles})")
         self._sync_buttons()

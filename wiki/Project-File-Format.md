@@ -141,7 +141,7 @@ Keys that name another entry: `current`, `parent_index`,
 | 5 → 6 | None. Adds the choice binding shape (§5.10); nested slices: `parent: "slice"` with `parent_index` (§5.5) |
 | 6 → 7 | No key rewritten. Adds `tile_source.addressing` (§5.14); `inputs` on `palette` entries (§5.10); `match_parent` on slices (§5.5). `base_index` changes unit (§5.14): once the project's plugins are registered, a map whose format's engine counts records and states their shape by its record keys has its base re-counted from cells to records — exact where it is whole records that shift every index alike; otherwise the record its old start falls in, with a warning. Done once, by whatever opens the project, not by the migration itself |
 | 7 → 8 | None. Adds `compression_id` on `file` entries (§5.4) and `reshape_id` on `palette` entries (§5.7); `palette_row_base` and `font` are read on `palette` entries. Offsets of a child of a file with its own `compression_id` count in its decompressed stream (§5.5) |
-| 8 → 9 | None. Adds top-level `folders` (§4.1) |
+| 8 → 9 | None. Adds top-level `folders` (§4.1); `until` on a composite's pad pieces (§5.8) |
 
 ## 4. Top level
 
@@ -325,6 +325,7 @@ Piece:
 | `entry_index` | entry ref | absent | absent on a pad | Source entry |
 | `offset` | int ≥ 0 | `0` | omitted at 0 | Start of the run, bytes into the source's resolved data |
 | `length` | int ≥ 0 | `0` | see shapes | Length of the run in bytes |
+| `until` | int ≥ 0 | `0` | see shapes | Pad only: byte position in the composite the pad runs up to. Ignored on a piece with `entry_index` |
 | `measured` | int ≥ 0 | `0` | omitted at 0 | Bytes the run produced at last assembly. Cache; used as the run's size when the source cannot be read |
 
 Piece shapes:
@@ -332,6 +333,7 @@ Piece shapes:
 | Keys present | Shape |
 |---|---|
 | `length`, no `entry_index` | Pad: `length` blank bytes |
+| `until`, no `entry_index`, no `length` (+ `measured`) | Pad up to a position: blank bytes from the end of the previous piece to byte `until` of the composite; none when the pieces before it already reach past `until` |
 | `entry_index` (+ `measured`) | Whole source entry |
 | `entry_index`, `offset`, no `length` (+ `measured`) | From `offset` to the end of the source, rounded up to a whole tile |
 | `entry_index`, `length` (+ `offset`, `measured`) | Byte range of the source |
@@ -339,7 +341,7 @@ Piece shapes:
 - Resolved data = the source's decompressed stream when compressed, its own bytes otherwise.
 - Valid source: an entry that can be shown, has `content_kind` `"pixels"`, is not a composite, and is not this entry.
 - Invalid or out-of-range source: the piece becomes a pad of the recorded size.
-- Negative `offset`, `length`, `measured` read as `0`.
+- Negative `offset`, `length`, `until`, `measured` read as `0`.
 - A piece that is not an object reads as a zero-length pad.
 
 ### 5.9 `font`

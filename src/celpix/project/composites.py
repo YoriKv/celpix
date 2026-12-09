@@ -331,7 +331,13 @@ def composite_layout(
     to the byte instead, because at that point the user has said where the run
     ends and rounding would move the next one.
 
-    A pad piece — and a source that is closed, unreadable, or one this refuses
+    A pad that runs **up to a position** (:attr:`CompositePiece.pads_until`)
+    contributes the blank bytes from wherever the buffer has reached to that
+    position, so the run after it lands there whatever the runs before it held;
+    a buffer already past it gets nothing and a problem naming the overrun,
+    since cutting the runs before it short would lose bytes a map indexes.
+
+    Any other pad — and a source that is closed, unreadable, or one this refuses
     (:func:`can_compose`) — contributes ``piece.extent`` blank bytes. So does an
     un-ranged piece whose ``offset`` starts at or past the end of what its source
     resolves to, which has no bytes left to take: without the fill that run would
@@ -393,7 +399,19 @@ def composite_layout(
         # and fill has no owner: the two spans below are what keeps a stroke
         # over it refused rather than deposited past the end of a file.
         held = 0
-        if data is None:
+        if piece.pads_until:
+            # Sized by where the run before it ended, which is why this is the
+            # one length the assembly decides rather than reads back. Past its
+            # position already, it contributes nothing: truncating the runs
+            # before it would lose bytes somebody bound a map to.
+            if len(out) > piece.until:
+                past = format_hex(len(out) - piece.until, None)
+                problems.append(
+                    f"The blank run up to {format_hex(piece.until)} starts at "
+                    f"{format_hex(len(out))}, {past} bytes past it, so it is empty"
+                )
+            data = bytes(max(0, piece.until - len(out)))
+        elif data is None:
             # The pad case, and every failure above: the run keeps the length it
             # last had so nothing downstream of it moves.
             data = bytes(piece.extent)

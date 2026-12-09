@@ -3,6 +3,7 @@
 ## v1.2.27 - unreleased
 
 - Added folders functionality to the Files list
+- A blank run in a composite view can now pad up to a set position
 
 ## v1.2.26 - 2026-12-07
 
