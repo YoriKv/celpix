@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.28 - unreleased
+## v1.2.28 - 2026-12-12
 
 - Copying tilemap cells also puts their pixels into the system clipboard
 - Fixed a crash when dragging a tilemap row in the Files list
