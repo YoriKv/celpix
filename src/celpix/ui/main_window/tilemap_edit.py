@@ -14,16 +14,17 @@ Two rules the pixel side does not need:
   which is why :meth:`~TilemapEditMixin._transform_cell_selection` does the
   permutation *and* the toggle, exactly as
   :meth:`~celpix.core.tilemap.CellGrid.flipped_h` does.
-- **The clipboard stays inside celPix.** Cells are indices into a tile source
-  that the receiving program knows nothing about — pasted into another editor
-  they would be meaningless numbers, and pasted back from one they could name
-  anything. So a cell copy goes to an in-app buffer and the system clipboard is
-  left alone, holding whatever the user last put there deliberately.
+- **Cells stay inside celPix; their picture goes out.** Cells are indices into
+  a tile source the receiving program knows nothing about — pasted into another
+  editor they would be meaningless numbers, and pasted back from one they could
+  name anything. So the cells go to an in-app buffer, and the system clipboard
+  gets the *picture* of what was copied plus a marker naming that buffer
+  (:mod:`celpix.ui.clipboard`): a paste back into a map lays the cells, a paste
+  anywhere else gets pixels, and the buffer is pasteable only while its marker
+  is still on the clipboard (:meth:`~TilemapEditMixin._live_cell_clipboard`).
 
-  A **sprite object** is the exception, and for the reason the rule is stated
-  that way: it has no cells on the canvas to lift, so what a copy there takes is
-  the *pixels of the drawn sheet* — which are a picture, and travel as one
-  (:meth:`~TilemapEditMixin._copy_sprite_pixels`).
+  A **sprite object** outside Edit Subsprites copies the picture alone: it has
+  no cells on the canvas to lift (:meth:`~TilemapEditMixin._copy_sprite_pixels`).
 
 An edit replaces the whole cell list through one undo command. A map is a few
 thousand frozen cells, so a snapshot is cheap next to the bookkeeping a delta
@@ -36,6 +37,9 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
+
+from PySide6.QtGui import QImage
 
 from celpix.core import ceil_div
 from celpix.core.arrangement import BlockLayout, compose_window, split_grid
@@ -52,9 +56,10 @@ from celpix.core.sprite import (
 )
 from celpix.core.sprite_edit import FixedLayoutError, reflect_group
 from celpix.core.tilemap import Cell, CellGrid, CellOp
+from celpix.core.tilepayload import TilePayload
 from celpix.pipeline import pipeline
 from celpix.project.workspace import Entry, EntryKind
-from celpix.ui import clipboard, render_bridge
+from celpix.ui import clipboard
 from celpix.ui.undo_commands import TilemapCellsCommand
 from celpix.ui.widgets import counted
 
@@ -139,10 +144,12 @@ class TilemapEditMixin(_Host):
         """Seed the cell clipboard; called from the window's ``__init__``.
 
         Empty until the first cell copy. It lives on the window rather than an
-        entry, so a copy off one map pastes onto another, and it never reaches
-        the system clipboard (the module docstring says why).
+        entry, so a copy off one map pastes onto another; only its marker and
+        picture reach the system clipboard (the module docstring says why).
         """
         self._cell_clipboard: CellGrid | None = None
+        # The marker the buffer went out under (:meth:`_fill_cell_clipboard`).
+        self._cell_clipboard_token: str | None = None
 
     # -- addressing ----------------------------------------------------------
     def _cells_per_row(self) -> int:
@@ -1139,7 +1146,8 @@ class TilemapEditMixin(_Host):
 
     # -- the in-app clipboard ------------------------------------------------
     def _copy_cells(self) -> bool:
-        """Lift the selected rectangle of cells into the in-app buffer.
+        """Lift the selected rectangle of cells into the in-app buffer, and its
+        picture onto the system clipboard (:meth:`_sheet_copy`).
 
         A rectangle so a paste can put it back with its shape; a linear
         selection copies as one row, which is what it looks like on screen.
@@ -1184,7 +1192,7 @@ class TilemapEditMixin(_Host):
             lifted = CellGrid.from_cells(
                 len(indices), 1, [doc.cells[i] for i in indices]
             )
-        self._cell_clipboard = lifted
+        self._fill_cell_clipboard(lifted, self._sheet_copy(doc))
         self._sync_edit_actions()
         what = "stamp" if doc.is_indirect else "cell"
         self.statusBar().showMessage(f"Copied {counted(len(lifted), what)}.")
@@ -1193,50 +1201,118 @@ class TilemapEditMixin(_Host):
     def _copy_sprite_pixels(self) -> bool:
         """Lift the selected tiles of a sprite sheet as pixels; False if none.
 
-        The one tilemap copy that goes out to the **system** clipboard, and the
-        module docstring's rule is why: what this lifts is not cells naming tiles
-        in a file the receiving program has never heard of, it is the picture on
-        screen. So it travels the way a pixel document's copy does — the tiles
-        themselves for a lossless paste back into celPix, and a rendered image so
-        every other program sees an ordinary sprite.
+        A sprite sheet's selection is squares of the drawn picture rather than
+        cells, so the picture is all a copy here takes (:meth:`_sheet_copy`).
+        """
+        doc = self._doc
+        copied = None if doc is None else self._sheet_copy(doc)
+        if copied is None:
+            return False
+        clipboard.put(*copied)
+        self._sync_edit_actions()
+        self.statusBar().showMessage(f"Copied {counted(copied[0].count, 'tile')}.")
+        return True
+
+    def _sheet_copy(self, doc: Document) -> tuple[TilePayload, QImage] | None:
+        """The picture under the selection as the clipboard's tiles pair, or
+        None when the selection reaches no tile.
 
         Cut out of the **composed sheet** rather than fetched from the tile bank,
-        which is what makes it the picture and not the ingredients: a subsprite sits
-        at a signed pixel offset and they overlap, so an 8x8 of the sheet is
-        generally pieces of two source tiles and neither of them whole
-        (:func:`~celpix.pipeline.pipeline.sprite_image`). ``split_grid`` undoes
+        which is what makes it the picture and not the ingredients: on a sprite
+        a subsprite sits at a signed pixel offset and they overlap, so an 8x8 of
+        the sheet is generally pieces of two source tiles
+        (:func:`~celpix.pipeline.pipeline.sprite_image`), and on a grid map a
+        cell's flips and palette row are already drawn in. ``split_grid`` undoes
         exactly the placement that composed it, given the same layout the
         selection reads its slots off.
 
-        The indices carry their subsprites' palette rows already folded in, as they do
-        everywhere a tilemap is drawn, so the colours that go with them are the
-        whole window those rows reach across — the same table an export sizes —
-        and the image renders through the pinned path that expects them.
+        Colours follow the canvas's rule (:meth:`~...rendering.RenderingMixin.
+        _tilemap_grid_image`): where the format folds cells' palette rows into
+        the indices the table is the palette from entry 0, spanning every row the
+        drawing reaches, the same table an export sizes; where it has no row the
+        table starts at the view's Palette Row. The image and the payload's
+        colours both come from that one choice, and the image stays **opaque**:
+        a copy leaves as a picture to be matched back against a palette.
+
+        An **undrawn** position (:attr:`~celpix.pipeline.pipeline.TilemapImage.
+        hidden`) goes out as a blank tile rather than the tile it names, which
+        the screen paints over; index 0 is as close as an opaque picture gets.
         """
-        doc = self._doc
-        slots = self._selection_tiles()
-        if doc is None or not slots:
-            return False
+        slots, columns = self._sheet_selection_slots()
+        if not slots:
+            return None
         drawn = pipeline.tilemap_image(doc, self._registry, self._tilemap_columns())
         tile_w, tile_h = doc.tile_width, doc.tile_height
-        sheet = split_grid(drawn.grid, tile_w, tile_h, self._view_layout())
-        tiles = [sheet[slot] for slot in slots if 0 <= slot < len(sheet)]
-        if not tiles:
-            return False
+        layout = self._view_layout()
+        sheet = split_grid(drawn.grid, tile_w, tile_h, layout)
+        if not any(slot is not None and 0 <= slot < len(sheet) for slot in slots):
+            return None
+        # Tile positions under the hidden rectangles, which are whole cells.
+        undrawn = {
+            (tx, ty)
+            for x, y, w, h in drawn.hidden
+            for ty in range(y // tile_h, (y + h) // tile_h)
+            for tx in range(x // tile_w, (x + w) // tile_w)
+        }
+        blank = type(drawn.grid)(tile_w, tile_h)
+        tiles = [
+            sheet[slot]
+            if slot is not None
+            and 0 <= slot < len(sheet)
+            and layout.slot_to_pos(slot) not in undrawn
+            else blank
+            for slot in slots
+        ]
+        pinned = self._folds_palette_rows()
+        start = self._color_table_base(pinned=pinned)
         space = self._index_space()
         colors = tuple(
-            doc.palette.color(at) for at in range(drawn.palette_rows * space)
+            doc.palette.color(start + at) for at in range(drawn.palette_rows * space)
         )
-        columns = self._copy_columns(len(tiles))
         rows = ceil_div(len(tiles), columns)
         picture = compose_window(tiles, columns, 0, rows, BlockLayout(columns))
-        clipboard.put(
-            clipboard.TilePayload.from_tiles(tiles, colors, columns=columns),
-            render_bridge.render(picture, doc.palette),
+        return (
+            TilePayload.from_tiles(tiles, colors, columns=columns),
+            self._paint_grid(picture, pinned=pinned),
         )
-        self._sync_edit_actions()
-        self.statusBar().showMessage(f"Copied {counted(len(tiles), 'tile')}.")
-        return True
+
+    def _sheet_selection_slots(self) -> tuple[list[int | None], int]:
+        """The sheet slots of the selection in **reading order**, and its width
+        in tiles — the area a copy pictures, exactly.
+
+        A **rectangle** is read off the layout position by position rather than
+        from :meth:`~...selection.SelectionMixin._selection_tiles`, which drops
+        the positions past the map's last cell: a rectangle reaching into a
+        partial last row is padded there (:meth:`_sheet_copy`) instead of
+        shifting the row, as the cell lift keeps its shape with empty cells. On
+        a stamped chain the selection is already snapped to whole stamps, which
+        is what the cell lift holds (:meth:`_lift_cell_rect`).
+
+        A **linear** run on a grid map is whole cells, copied as one row
+        (:meth:`_copy_cells`): its slots hold each cell's tiles consecutively,
+        so they are re-read through a one-row layout of those cells. On a sprite
+        sheet a linear run wraps the way a pixel document's copy does
+        (:meth:`~...clipboard_ops.ClipboardOpsMixin._copy_columns`).
+        """
+        layout = self._view_layout()
+        if self._rect_size is not None:
+            cols, rows = self._rect_size
+            x0, y0 = layout.slot_to_pos(self._selected_tile - self._offset)
+            slots = [
+                layout.pos_to_slot(x0 + dx, y0 + dy)
+                for dy in range(rows)
+                for dx in range(cols)
+            ]
+            return slots, cols
+        run = self._selection_tiles()
+        if self._grid_tilemap() is None:
+            return list(run), self._copy_columns(len(run))
+        across, down = self._cell_unit()
+        columns = len(run) // down
+        line = BlockLayout(columns, across, down, "row")
+        placed = {line.slot_to_pos(k): slot for k, slot in enumerate(run)}
+        reading = [placed.get((x, y)) for y in range(down) for x in range(columns)]
+        return reading, columns
 
     def _cut_cells(self) -> None:
         # Up front, so a view-only map refuses here rather than copying its
@@ -1320,7 +1396,7 @@ class TilemapEditMixin(_Host):
         than pasting a wider area than was copied.
         """
         doc = self._doc
-        copied = self._cell_clipboard
+        copied = self._live_cell_clipboard()
         if doc is None or doc.cells is None or copied is None or not len(copied):
             self.statusBar().showMessage("No cells copied yet.")
             return
@@ -1349,8 +1425,36 @@ class TilemapEditMixin(_Host):
 
     def _has_cell_clipboard(self) -> bool:
         """Whether a cell paste would have anything to put down."""
-        copied = self._cell_clipboard
+        copied = self._live_cell_clipboard()
         return copied is not None and len(copied) > 0
+
+    def _fill_cell_clipboard(
+        self, cells: CellGrid, picture: tuple[TilePayload, QImage] | None = None
+    ) -> None:
+        """Fill the cell buffer and put its marker on the system clipboard,
+        with ``picture`` — a :meth:`_sheet_copy` pair — beside it if given.
+
+        The one writer of the buffer, so the buffer and the token that keeps it
+        live cannot be set apart. The token is remembered before the clipboard
+        is set, whose change signal re-runs :meth:`_sync_edit_actions`.
+        """
+        token = uuid4().hex
+        self._cell_clipboard, self._cell_clipboard_token = cells, token
+        payload, image = picture if picture is not None else (None, None)
+        clipboard.put_cells(token, payload, image)
+
+    def _live_cell_clipboard(self) -> CellGrid | None:
+        """The cell buffer while the clipboard still holds the copy that filled
+        it, else None — every reader of the buffer asks here.
+
+        A copy taken since (in celPix or any other program) replaced the
+        clipboard, so a paste means *that* copy: laying the older cells instead
+        would paste something the user no longer has on the clipboard.
+        """
+        token = self._cell_clipboard_token
+        if token is None or clipboard.cells_token() != token:
+            return None
+        return self._cell_clipboard
 
     # -- committing ----------------------------------------------------------
     def _apply_cells(

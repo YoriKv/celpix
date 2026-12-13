@@ -256,7 +256,7 @@ class PixelEditMixin(_Host):
             if self._pen_argb is not None:
                 return self._pen_argb
             return self._doc.palette.color(selected if selected is not None else 0)
-        base = self._palette_row.value() * self._index_space()
+        base = self._palette_base()
         if selected is None:
             return 0
         return max(0, min(selected - base, self._pixel_values() - 1))
@@ -1798,6 +1798,5 @@ class PixelEditMixin(_Host):
         return self._paint_grid(
             grid,
             pinned=self._folds_palette_rows(),
-            base=self._palette_base(),
             transparent_zero=transparent_zero,
         )

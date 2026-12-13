@@ -378,23 +378,111 @@ def test_a_block_flip_reorders_the_cells_and_flips_each(qtbot, tmp_path) -> None
     assert all(c.flip_h for c in cells)  # ...and each mirrored
 
 
-def test_copying_cells_stays_inside_the_app(qtbot, tmp_path) -> None:
+def test_a_cell_copy_keeps_its_cells_in_app_and_sends_its_picture_out(
+    qtbot, tmp_path
+) -> None:
     """Cells are indices into a tile source another program knows nothing about,
-    so they never reach the system clipboard."""
+    so they stay in the in-app buffer; the system clipboard gets the picture of
+    exactly what was copied - a linear run as one row - and the marker that keeps
+    the buffer live. A paste into a pixel view finds that picture and lands
+    pixels, verbatim where the indices fit."""
+    from celpix.core.tilemap import Cell
+    from celpix.pipeline import pipeline
+    from celpix.ui import clipboard
+
+    window, _ = _bound_tilemap(
+        qtbot, tmp_path, [Cell(index=7), Cell(index=5), Cell(index=3)]
+    )
+    window._set_linear_selection(1, 2)
+    assert window._copy_selection()
+
+    assert window._has_cell_clipboard() and clipboard.cells_token() is not None
+    assert window._paste_action.isEnabled()  # from the in-app buffer
+    payload, image = clipboard.take_payload(), clipboard.take_image()
+    assert (payload.count, payload.columns) == (2, 2)
+    assert (image.width(), image.height()) == (16, 8)
+    grid = pipeline.tilemap_image(
+        window._doc, window._registry, window._tilemap_columns()
+    ).grid
+    for k, tile in enumerate(payload.tiles()):
+        assert all(
+            tile.get(x, y) == grid.get(8 + 8 * k + x, y)
+            for y in range(8)
+            for x in range(8)
+        )
+
+    # Into the bank's pixel view: tiles 5 and 3 land on tiles 0 and 1.
+    bank = window._workspace.entries[0]
+    window._activate_entry(bank)
+    tb = window._doc.bytes_per_tile
+    data = window._doc.pixel_data
+    assert window._paste_action.isEnabled()
+    window._set_linear_selection(0, 0)
+    window._paste()
+    pasted = window._doc.pixel_data
+    assert pasted[: 2 * tb] == data[5 * tb : 6 * tb] + data[3 * tb : 4 * tb]
+
+
+def test_a_later_copy_anywhere_retires_the_cell_buffer(qtbot, tmp_path) -> None:
+    """The buffer is pasteable only while its marker is on the clipboard: once
+    something else replaced it, Paste means *that* copy, and the map has no cells
+    to lay from it - Paste greys out rather than laying the stale cells."""
     from PySide6.QtWidgets import QApplication
 
     from celpix.core.tilemap import Cell
-    from celpix.ui import clipboard
 
     window, _ = _bound_tilemap(qtbot, tmp_path, [Cell(index=7), Cell(index=8)])
-    QApplication.clipboard().clear()
+    window._set_linear_selection(0, 0)
+    assert window._copy_selection() and window._paste_action.isEnabled()
+
+    QApplication.clipboard().setText("copied in another program")
+    assert not window._has_cell_clipboard()
+    assert not window._paste_action.isEnabled()  # the clipboard signal re-synced
+
+
+def test_a_cell_copy_leaves_in_the_colours_and_cells_the_canvas_shows(
+    qtbot, tmp_path
+) -> None:
+    """A format with no palette row draws through the view's Palette Row, so its
+    copy has to as well - image and payload colours both, or a paste elsewhere
+    comes out a row away from the screen. An undrawn position leaves as a blank
+    tile, not the tile the screen paints over."""
+    from celpix.core.tilemap import Cell
+    from celpix.project.workspace import TileMode, TileSource
+    from celpix.ui import clipboard
+
+    window, _bank, _entry = _bound_screen(
+        qtbot, tmp_path, [Cell(index=1), Cell(index=0)]
+    )
+    combo = window._tilemap_preset
+    combo.setCurrentIndex(combo.findData("preset.tilemap.gb-bg"))
+    window._on_tilemap_preset_change(combo.currentIndex())
+    assert not window._doc.cells_carry_palette_rows
+    window._palette_row.setValue(1)
+    window._refresh_view()
     window._set_linear_selection(0, 0)
     assert window._copy_selection()
+    image, payload = clipboard.take_image(), clipboard.take_payload()
+    shown = window._canvas._image
+    assert all(
+        image.pixel(x, y) == shown.pixel(x, y) for y in range(8) for x in range(8)
+    )
+    palette = window._doc.palette
+    assert payload.colors[:16] == tuple(palette.color(16 + i) for i in range(16))
 
-    assert window._has_cell_clipboard()
-    assert not clipboard.has_content()  # nothing went out to the system
-    window._sync_edit_actions()
-    assert window._paste_action.isEnabled()  # from the in-app buffer, not the OS
+    # A stamp layout's drawn bit: the second cell names tile 1 but is not drawn.
+    window._load_pixel(
+        str(_map_file(tmp_path, [Cell(index=1), Cell(index=1, visible=False)]))
+    )
+    layout = window._workspace.current
+    layout.tile_source = TileSource(
+        mode=TileMode.ENTRY, entry=window._workspace.entries[0]
+    )
+    window._reload_tilemap(layout)
+    window._set_linear_selection(0, 1)
+    assert window._copy_selection()
+    drawn, hidden = clipboard.take_payload().tiles()
+    assert any(drawn.data) and not any(hidden.data)
 
 
 def test_pasting_cells_overwrites_from_the_selection(qtbot, tmp_path) -> None:
@@ -1321,7 +1409,7 @@ def test_a_view_only_map_disables_the_cell_clipboard(qtbot, tmp_path) -> None:
     qtbot.addWidget(window)
     window._load_pixel(str(_obj_file(tmp_path, [(0, 0, 1)])))
     assert window._doc.is_sprite
-    window._cell_clipboard = CellGrid.from_cells(1, 1, [Cell(index=7)])
+    window._fill_cell_clipboard(CellGrid.from_cells(1, 1, [Cell(index=7)]))
     window._set_linear_selection(0, 0)
 
     assert not window._cut_action.isEnabled()
@@ -2504,6 +2592,7 @@ def test_copy_and_paste_on_a_stamped_chain_go_by_the_stamp(qtbot, tmp_path) -> N
     """
     from celpix.core.tilemap import Cell
     from celpix.project.workspace import TileMode, TileSource
+    from celpix.ui import clipboard
     from celpix.ui.main_window.selection import SelectionShape
 
     window = MainWindow()
@@ -2540,6 +2629,8 @@ def test_copy_and_paste_on_a_stamped_chain_go_by_the_stamp(qtbot, tmp_path) -> N
     assert window._copy_selection()
     copied = window._cell_clipboard
     assert (copied.width, copied.height) == (3, 2)  # stamps, not the 4x3 of cells
+    image = clipboard.take_image()  # the swept stamps, as pixels
+    assert (image.width(), image.height()) == (6 * 8, 4 * 8)
     assert [
         copied.get(x, y).index
         for y in range(copied.height)

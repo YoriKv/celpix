@@ -1468,7 +1468,8 @@ class SpriteEditMixin(_Host):
 
         A one-row :class:`CellGrid`, so the cell buffer's readers — Paste's
         enabled state among them — work unchanged; the offsets ride in
-        :attr:`_subsprite_clip`, tied to that very buffer.
+        :attr:`_subsprite_clip`, tied to that very buffer. The system clipboard
+        gets the buffer's marker alone, no picture of the pieces.
         """
         drawn = self._picked_or_refuse()
         if drawn is None:
@@ -1477,7 +1478,7 @@ class SpriteEditMixin(_Host):
         buffer = CellGrid.from_cells(
             len(drawn), 1, [doc.cells[record] for record, _ in drawn]
         )
-        self._cell_clipboard = buffer
+        self._fill_cell_clipboard(buffer)
         self._subsprite_clip = (buffer, tuple((sub.x, sub.y) for _, sub in drawn))
         self._sync_edit_actions()
         self.statusBar().showMessage(f"Copied {counted(len(drawn), 'subsprite')}.")
@@ -1534,7 +1535,7 @@ class SpriteEditMixin(_Host):
         else frame 0. A buffer some other copy filled carries no offsets, so
         its records are laid along a row from the origin.
         """
-        copied = self._cell_clipboard
+        copied = self._live_cell_clipboard()
         doc = self._doc
         if copied is None or not len(copied) or doc is None:
             return

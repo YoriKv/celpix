@@ -426,9 +426,10 @@ class SelectionMixin(_Host):
             # Copy is not one of them, because it is a **read**: every kind on
             # screen has something well-defined to lift.
             self._copy_action.setEnabled(has_doc and target is not None)
-            # A tilemap pastes *cells* from its own in-app buffer, so the system
-            # clipboard's contents say nothing about whether a paste here would
-            # do anything — but only in tile mode. In pixel mode the same map
+            # A tilemap pastes *cells* from its own in-app buffer, live while the
+            # clipboard still holds that copy's marker; the picture beside the
+            # marker is for pixel pastes, and says nothing about cells — but only
+            # in tile mode. In pixel mode the same map
             # pastes pixels through
             # :meth:`~...pixel_edit.PixelEditMixin._pixel_paste`, which reads the
             # system clipboard exactly as a pixel document's paste does, so

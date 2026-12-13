@@ -15,6 +15,15 @@ image on the clipboard, which enters through the Qt-free import pathway
 (:mod:`celpix.pipeline.importer`) and is fitted to the target palette. That is
 what makes "draw a sprite in an image editor, paste it into the ROM" work.
 
+A **tilemap cell copy** goes out as that same pair — the picture of what was
+copied, so a paste into a pixel view or another program gets pixels — plus a
+marker (``application/x-celpix-cells``). The cells themselves stay in the
+window's in-app buffer: they are indices into a tile source no other program
+knows. The marker is a token minted per copy, and the buffer is pasteable only
+while the clipboard still carries the token it was filled under, so a later copy
+anywhere — another program, a pixel copy in celPix, a clipboard history putting
+an older copy back — retires it.
+
 This module is the **Qt bridge alone** — what goes on the clipboard and what comes
 off it. The tile flavour's own byte format, and the validation that makes reading
 one safe, are :class:`~celpix.core.tilepayload.TilePayload`'s: a payload arrives
@@ -51,6 +60,10 @@ from celpix.core.tilepayload import TilePayload
 # mismatch is ignored on paste, which falls back on the interchange
 # representation alongside it (an image for tiles, hex text for colors).
 TILES_MIME = "application/x-celpix-tiles"
+# A tilemap cell copy's marker: a per-copy token naming the in-app cell buffer
+# the copy filled (the module docstring). Carries no cells and has no
+# interchange representation of its own; the picture beside it is the tiles pair.
+CELLS_MIME = "application/x-celpix-cells"
 # Palette colors travel under their own type (lossless ARGB) *and* as
 # ``#RRGGBB``/``#AARRGGBB`` text, so a color copies to and pastes from any other
 # program that speaks hex.
@@ -79,14 +92,39 @@ VIEW_SETTINGS_MIME = "application/x-celpix-view-settings"
 SESSION_TOKEN = uuid4().hex
 
 
-def put(payload: TilePayload | None, image: QImage) -> None:
-    """Place a copy on the system clipboard in both representations."""
+def _tiles_mime(payload: TilePayload | None, image: QImage | None) -> QMimeData:
     mime = QMimeData()
-    if not image.isNull():
+    if image is not None and not image.isNull():
         mime.setImageData(image)
     if payload is not None:
         mime.setData(TILES_MIME, QByteArray(payload.to_bytes()))
+    return mime
+
+
+def put(payload: TilePayload | None, image: QImage) -> None:
+    """Place a copy on the system clipboard in both representations."""
+    QGuiApplication.clipboard().setMimeData(_tiles_mime(payload, image))
+
+
+def put_cells(
+    token: str, payload: TilePayload | None = None, image: QImage | None = None
+) -> None:
+    """Place a cell copy's marker ``token``, and its picture if any, on the clipboard.
+
+    The caller remembers ``token`` *before* this call: setting the clipboard
+    re-runs everything listening to it, which asks :func:`cells_token`.
+    """
+    mime = _tiles_mime(payload, image)
+    mime.setData(CELLS_MIME, QByteArray(token.encode("ascii")))
     QGuiApplication.clipboard().setMimeData(mime)
+
+
+def cells_token() -> str | None:
+    """The cell-copy marker on the clipboard, if a cell copy is still there."""
+    mime = QGuiApplication.clipboard().mimeData()
+    if mime is None or not mime.hasFormat(CELLS_MIME):
+        return None
+    return bytes(mime.data(CELLS_MIME)).decode("ascii", errors="replace")
 
 
 def take_payload() -> TilePayload | None:

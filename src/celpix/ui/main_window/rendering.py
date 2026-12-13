@@ -315,7 +315,6 @@ class RenderingMixin(_Host):
         grid,  # noqa: ANN001 - an IndexGrid or ArgbGrid
         *,
         pinned: bool,
-        base: int | None = None,
         transparent_zero: bool = False,
     ):
         """``grid`` as a QImage, through whichever colour table its indices need.
@@ -325,8 +324,8 @@ class RenderingMixin(_Host):
         float and copy cut out of any of them. ``pinned`` says the palette row
         is already folded into the indices (pinned palette regions, or a map
         whose format gives cells a row), so the table is the palette itself and
-        must not offset again; otherwise the table starts at ``base``, the
-        view's own Palette Row unless the caller names another. Two copies of
+        must not offset again; otherwise the table starts at the view's Palette
+        Row (:meth:`_color_table_base`). Two copies of
         this choice are how a float comes to draw a row away from the picture
         it was lifted out of.
 
@@ -335,18 +334,23 @@ class RenderingMixin(_Host):
         index 0 rather than entry 0 alone.
         """
         assert self._doc is not None
-        space = self._index_space()
-        if pinned:
-            base = 0
-        elif base is None:
-            base = self._doc.view.palette_row * space
         return render_bridge.render(
             grid,
             self._doc.palette,
-            base,
+            self._color_table_base(pinned=pinned),
             transparent_zero=transparent_zero,
-            row_stride=space if pinned else 256,
+            row_stride=self._index_space() if pinned else 256,
         )
+
+    def _color_table_base(self, *, pinned: bool) -> int:
+        """The palette index :meth:`_paint_grid`'s colour table starts at.
+
+        Split out for the one caller that needs the table as colours rather than
+        as a picture: a tilemap copy's lossless payload carries the colours its
+        indices were drawn through (:meth:`~...tilemap_edit.TilemapEditMixin.
+        _sheet_copy`), and they have to be the ones its image beside it shows.
+        """
+        return 0 if pinned else self._palette_base()
 
     def _render_arrangement(
         self,

@@ -4353,6 +4353,19 @@ def test_a_drag_opens_its_own_group_to_the_drop_and_closes_it_again(
     assert not file_row.flags() & Qt.ItemFlag.ItemIsDropEnabled
 
 
+def test_a_drag_carries_no_copy_of_the_rows_it_moves(qtbot, tmp_path):
+    """Qt's own payload writes every role of a dragged row, and a row's role is
+    its Entry — pickled whole, bytes and all, and unpicklable once its document
+    holds a closure, which raised inside Qt and took the app down. The payload
+    names the model's format, so the tree still accepts the drag, and is empty."""
+    window, _a, _b, cut = _two_roms(qtbot, tmp_path)
+    tree = window._files_panel._tree
+    index = tree.indexFromItem(window._files_panel._items[cut])
+    mime = tree.model().mimeData([index])
+    assert mime.formats() == tree.mimeTypes()
+    assert all(mime.data(name).isEmpty() for name in mime.formats())
+
+
 def test_sorting_from_the_menu_rearranges_one_group_and_undo_puts_it_back(
     qtbot, tmp_path, opened_menus
 ):

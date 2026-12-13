@@ -96,7 +96,7 @@ class ClipboardOpsMixin(_Host):
             return True
         if (copy := self._kind_handler(Gesture.COPY)) is not None:
             # Cells are indices into a tile source another program knows nothing
-            # about, so they stay in celPix rather than going out as numbers
+            # about, so they stay in celPix and only their picture goes out
             # (:mod:`celpix.ui.main_window.tilemap_edit`).
             return copy()
         selected = self._selection_tiles()

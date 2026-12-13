@@ -8,7 +8,7 @@ workspace.
 
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QMimeData, Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import QAbstractItemView, QTreeWidget, QTreeWidgetItem, QWidget
 
@@ -247,6 +247,20 @@ class EntryTree(ShortcutIsland, QTreeWidget):
             for item in opened:
                 item.setFlags(item.flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
             self._dragged = []
+
+    def mimeData(self, items) -> QMimeData:  # noqa: ANN001, N802 — Qt override
+        # The drag's payload, which is deliberately nothing: the model's own
+        # format named and left empty. Qt's default writes every role of every
+        # dragged row into it, and a row's role holds its Entry — so the default
+        # pickles the entry, document and all: the whole file's bytes for a file
+        # row, and for a document that holds a closure (a tilemap's guarded cell
+        # methods) a pickling error raised inside Qt, which takes the app down.
+        # The format has to be there all the same, or the base class refuses the
+        # drag as one it has no way to read.
+        mime = QMimeData()
+        for name in self.mimeTypes():
+            mime.setData(name, b"")
+        return mime
 
     @staticmethod
     def _folders_under(root: QTreeWidgetItem) -> list[QTreeWidgetItem]:
