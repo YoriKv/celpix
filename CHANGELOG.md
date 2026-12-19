@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.29 - unreleased
+## v1.2.29 - 2026-12-18
 
 - Transparent 0 is now a shared setting on the top toolbar, transparent shows as a checkerboard
 - Pasted and imported images correctly match transparency when transparent 0 is on
