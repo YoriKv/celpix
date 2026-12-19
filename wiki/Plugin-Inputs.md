@@ -22,7 +22,7 @@ Each cell of the overworld map has attributes: flips, priority and palette. The
 game stores these in a second RLE2 stream. The **SMW overworld Layer 2** plugin
 unpacks the tile numbers. It takes the attribute stream as an input.
 
-![The overworld, in colour](images/inputs-overworld.png)
+![The overworld, in color](images/inputs-overworld.png)
 
 To see the inputs: **File ▸ Inputs…**, or right-click the entry. The
 right-click menu also has **Copy Inputs** and **Paste Inputs**.
@@ -89,14 +89,14 @@ input. **File ▸ Write** (Ctrl+W) refuses the change:
 ## 3. A flag: what the game's code knows
 
 The game uploads some 3bpp sheets with the fourth bit plane set. These sheets
-use colours 9 to 15. Only the game code shows which sheets. So the sheet plugin
+use colors 9 to 15. Only the game code shows which sheets. So the sheet plugin
 takes flags as inputs. `GFX1E` sets one flag.
 
 ![Two flags](images/inputs-flags-window.png)
 
 | Ticked | Unticked |
 |:-:|:-:|
-| [![Colours 9 to 15](images/inputs-flag-on.png)](images/inputs-flag-on.png) | [![Colours 1 to 7](images/inputs-flag-off.png)](images/inputs-flag-off.png) |
+| [![Colors 9 to 15](images/inputs-flag-on.png)](images/inputs-flag-on.png) | [![Colors 1 to 7](images/inputs-flag-off.png)](images/inputs-flag-off.png) |
 
 The game uploads `GFX08` both ways. So it has two entries.
 

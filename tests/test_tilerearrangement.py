@@ -239,7 +239,9 @@ def test_the_toggle_takes_the_map_out_of_the_read_path(qtbot, tmp_path) -> None:
     # entry's and the project file keeps it.
     assert window._undo_stack.count() == steps + 1
     window._undo_stack.undo()
-    assert window._show_rearranged and window._show_rearranged_action.isChecked()
+    assert (
+        window._doc.view.show_rearranged and window._show_rearranged_action.isChecked()
+    )
     assert window._active_tile_rearrangement().actual(1) == 40
 
 
@@ -253,13 +255,13 @@ def test_the_armed_tool_shows_rearranged_tiles_whatever_the_setting_says(
     window = _window(qtbot, tmp_path)
     window._set_tile_rearrangement(TileRearrangement().swap(1, 40))
     window._show_rearranged_action.trigger()  # Shift+R
-    assert not window._show_rearranged
+    assert not window._doc.view.show_rearranged
     assert window._active_tile_rearrangement().is_identity()
 
     window._toggle_rearranging()  # R
     assert window._rearranging
     assert window._active_tile_rearrangement().actual(1) == 40  # forced on
-    assert not window._show_rearranged  # the setting is untouched
+    assert not window._doc.view.show_rearranged  # the setting is untouched
 
     # Turning it off while armed is not a way to disarm: the override still holds.
     window._show_rearranged_action.trigger()
@@ -398,7 +400,7 @@ def test_the_rotate_buttons_need_a_square_tile(qtbot, tmp_path) -> None:
     assert not tile.rotate_cw.isEnabled() and not block.rotate_ccw.isEnabled()
     # ...and the key can't get past the disabled button either.
     assert window._transform_key(Qt.Key.Key_C, False, False)
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
 
 
 def test_flipping_the_selection_is_an_undoable_step(qtbot, tmp_path) -> None:
@@ -406,11 +408,11 @@ def test_flipping_the_selection_is_an_undoable_step(qtbot, tmp_path) -> None:
     window._set_rearranging(True)
     window._select_tiles(2, 3)
     window._orient_rearranged(TILE_FLIP_V)
-    assert window._tile_rearrangement == TileRearrangement().oriented(
+    assert window._doc.view.tile_rearrangement == TileRearrangement().oriented(
         [2, 3], TILE_FLIP_V
     )
     window._undo_stack.undo()
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
 
 
 def test_transform_keys_orient_the_carried_tile_and_commit_with_the_drop(
@@ -428,14 +430,14 @@ def test_transform_keys_orient_the_carried_tile_and_commit_with_the_drop(
     want = compose_orientation(TILE_ROTATE_CW, TILE_FLIP_H)
     assert want & TILE_TRANSPOSE  # a mirror plus a turn is still a turn
     assert window._rearrange_drag.orient == want
-    assert window._tile_rearrangement.is_identity()  # pending, not committed
+    assert window._doc.view.tile_rearrangement.is_identity()  # pending, not committed
     window._on_rearrange_dropped(3)
-    assert window._tile_rearrangement == TileRearrangement().swap(0, 3).oriented(
-        [0], want
-    )
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(
+        0, 3
+    ).oriented([0], want)
     window._undo_stack.undo()
     assert (
-        window._tile_rearrangement.is_identity()
+        window._doc.view.tile_rearrangement.is_identity()
     )  # move and orientation revert together
 
 
@@ -449,7 +451,9 @@ def test_picking_a_tile_up_and_putting_it_back_flipped_is_a_step(
     window._on_rearrange_started(5)
     window._transform_key(Qt.Key.Key_V, False, False)
     window._on_rearrange_dropped(5)  # back where it came from
-    assert window._tile_rearrangement == TileRearrangement().oriented([5], TILE_FLIP_V)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().oriented(
+        [5], TILE_FLIP_V
+    )
 
 
 def test_the_flip_key_follows_the_group_on_the_transform_bar(qtbot, tmp_path) -> None:
@@ -459,13 +463,17 @@ def test_the_flip_key_follows_the_group_on_the_transform_bar(qtbot, tmp_path) ->
     window._select_tiles(2, 2)
     before = _tile_bytes(window, 2)
     assert window._transform_key(Qt.Key.Key_H, False, False)
-    assert window._tile_rearrangement.is_identity()  # nothing display-only happened...
+    assert (
+        window._doc.view.tile_rearrangement.is_identity()
+    )  # nothing display-only happened...
     assert _tile_bytes(window, 2) != before  # ...the pixels were rewritten
 
     window._set_rearranging(True)
     after_edit = _tile_bytes(window, 2)
     assert window._transform_key(Qt.Key.Key_H, False, False)
-    assert window._tile_rearrangement == TileRearrangement().oriented([2], TILE_FLIP_H)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().oriented(
+        [2], TILE_FLIP_H
+    )
     assert _tile_bytes(window, 2) == after_edit  # no byte moved this time
 
 
@@ -508,12 +516,12 @@ def test_a_block_flip_permutes_positions_and_flips_the_tiles(qtbot, tmp_path) ->
     window._select_tiles(0, 0)
     window._set_rearranging(True)
     window._orient_rearranged_block(OP_FLIP_H)
-    assert window._tile_rearrangement == TileRearrangement().swap(0, 1).swap(
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(0, 1).swap(
         2, 3
     ).oriented([0, 1, 2, 3], TILE_FLIP_H)
     window._undo_stack.undo()
     assert (
-        window._tile_rearrangement.is_identity()
+        window._doc.view.tile_rearrangement.is_identity()
     )  # positions and flips revert together
 
 
@@ -525,13 +533,14 @@ def test_shift_h_and_v_drive_the_block_flip(qtbot, tmp_path) -> None:
     window._set_rearranging(True)
     assert window._transform_key(Qt.Key.Key_H, True, False)
     assert (
-        window._tile_rearrangement.pairs
+        window._doc.view.tile_rearrangement.pairs
     )  # positions moved: a block flip, not a tile one
     # Bare H is still the per-tile flip, which never moves anything.
     window._undo_stack.undo()
     assert window._transform_key(Qt.Key.Key_H, False, False)
     assert (
-        not window._tile_rearrangement.pairs and window._tile_rearrangement.orientations
+        not window._doc.view.tile_rearrangement.pairs
+        and window._doc.view.tile_rearrangement.orientations
     )
 
 
@@ -543,17 +552,17 @@ def test_what_a_rearrange_drop_costs_on_the_undo_stack(qtbot, tmp_path) -> None:
     # A drop back on the grabbed cell rearranges nothing, so it is not a step.
     window._on_rearrange_started(5)
     window._on_rearrange_dropped(5)
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
     assert window._undo_stack.count() == base
 
     # A real move is one step, undoable and redoable.
     window._on_rearrange_started(0)  # cell (0, 0)
     window._on_rearrange_dropped(3)  # cell (3, 0)
-    assert window._tile_rearrangement == TileRearrangement().swap(0, 3)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(0, 3)
     window._undo_stack.undo()
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
     window._undo_stack.redo()
-    assert window._tile_rearrangement == TileRearrangement().swap(0, 3)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(0, 3)
 
 
 def test_escape_abandons_a_drag_in_flight(qtbot, tmp_path) -> None:
@@ -567,7 +576,7 @@ def test_escape_abandons_a_drag_in_flight(qtbot, tmp_path) -> None:
     assert window._rearrange_drag is not None
     assert window._rearrange_key(Qt.Key.Key_Escape, False, False)
     assert window._rearrange_drag is None
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
 
 
 def test_dragging_a_selection_moves_the_whole_block_and_the_selection(
@@ -582,7 +591,9 @@ def test_dragging_a_selection_moves_the_whole_block_and_the_selection(
     window._on_slots_selected(0, 1)  # a 2x1 rectangle: the tool forces Rectangle
     window._on_rearrange_started(0)
     window._on_rearrange_dropped(4)  # shift right by four cells
-    assert window._tile_rearrangement == TileRearrangement().swap_many([(0, 4), (1, 5)])
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap_many(
+        [(0, 4), (1, 5)]
+    )
     assert window._selection_tiles() == [4, 5]
 
 
@@ -592,7 +603,7 @@ def test_a_block_drop_overlapping_its_source_is_refused(qtbot, tmp_path) -> None
     window._on_slots_selected(0, 2)
     window._on_rearrange_started(0)
     window._on_rearrange_dropped(1)  # one cell right — destinations overlap
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
     assert window._selection_tiles() == [0, 1, 2]  # nothing moved, nor the selection
 
 
@@ -692,7 +703,7 @@ def test_a_real_drag_rearranges(qtbot, tmp_path) -> None:
         Qt.MouseButton.LeftButton,
         Qt.MouseButton.NoButton,
     )
-    assert window._tile_rearrangement == TileRearrangement().swap(0, 2)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(0, 2)
     assert canvas._float_image is None
     assert _tile_bytes(window, 0) == before  # the display moved, the file did not
 
@@ -754,7 +765,7 @@ def test_a_right_drag_selects_tiles_while_rearranging(qtbot, tmp_path) -> None:
     send(QEvent.Type.MouseMove, 3, Qt.MouseButton.NoButton, right)
     send(QEvent.Type.MouseButtonRelease, 3, right, Qt.MouseButton.NoButton)
     assert window._selection_tiles() == [1, 2, 3]
-    assert window._tile_rearrangement.is_identity()
+    assert window._doc.view.tile_rearrangement.is_identity()
     assert canvas._float_image is None  # nothing was picked up
 
 
@@ -765,9 +776,11 @@ def test_the_map_rides_the_entry_and_survives_a_switch(qtbot, tmp_path) -> None:
     other = tmp_path / "b.4bpp.sfc"
     other.write_bytes(bytes(32 * 8))
     window._load_pixel(str(other))
-    assert window._tile_rearrangement.is_identity()  # the new entry has its own
+    assert (
+        window._doc.view.tile_rearrangement.is_identity()
+    )  # the new entry has its own
     window._activate_entry(first)
-    assert window._tile_rearrangement == TileRearrangement().swap(2, 9)
+    assert window._doc.view.tile_rearrangement == TileRearrangement().swap(2, 9)
 
 
 def test_a_map_survives_a_project_round_trip(qtbot, tmp_path) -> None:
@@ -785,8 +798,8 @@ def test_a_map_survives_a_project_round_trip(qtbot, tmp_path) -> None:
     reopened = MainWindow()
     qtbot.addWidget(reopened)
     reopened._load_project(path)
-    assert reopened._tile_rearrangement == stored
-    assert not reopened._show_rearranged
+    assert reopened._doc.view.tile_rearrangement == stored
+    assert not reopened._doc.view.show_rearranged
 
 
 def test_orientations_alone_survive_a_project_round_trip(qtbot, tmp_path) -> None:
@@ -798,7 +811,7 @@ def test_orientations_alone_survive_a_project_round_trip(qtbot, tmp_path) -> Non
     reopened = MainWindow()
     qtbot.addWidget(reopened)
     reopened._load_project(path)
-    assert reopened._tile_rearrangement == TileRearrangement().oriented(
+    assert reopened._doc.view.tile_rearrangement == TileRearrangement().oriented(
         [4], TILE_FLIP_V
     )
 

@@ -48,6 +48,7 @@ from celpix.core.context import KEY_TILEMAP_SUBSPRITE_TILES
 from celpix.core.document import Document
 from celpix.core.errors import PipelineError
 from celpix.core.notices import Notice, notices
+from celpix.core.palette import clear_zeros
 from celpix.core.sprite import (
     DEFAULT_SUBSPRITE_TILES,
     SizeChoice,
@@ -1226,17 +1227,19 @@ class TilemapEditMixin(_Host):
         exactly the placement that composed it, given the same layout the
         selection reads its slots off.
 
-        Colours follow the canvas's rule (:meth:`~...rendering.RenderingMixin.
+        Colors follow the canvas's rule (:meth:`~...rendering.RenderingMixin.
         _tilemap_grid_image`): where the format folds cells' palette rows into
         the indices the table is the palette from entry 0, spanning every row the
         drawing reaches, the same table an export sizes; where it has no row the
         table starts at the view's Palette Row. The image and the payload's
-        colours both come from that one choice, and the image stays **opaque**:
-        a copy leaves as a picture to be matched back against a palette.
+        colors both come from that one choice, Transparent 0 included: under it
+        a paste matches only a clear pixel onto index 0, so index 0 leaves clear
+        in the image and in the colors the payload re-fits through
+        (:func:`~celpix.pipeline.importer.import_indexed`).
 
         An **undrawn** position (:attr:`~celpix.pipeline.pipeline.TilemapImage.
         hidden`) goes out as a blank tile rather than the tile it names, which
-        the screen paints over; index 0 is as close as an opaque picture gets.
+        the screen paints over; index 0 is the nearest a picture gets to nothing.
         """
         slots, columns = self._sheet_selection_slots()
         if not slots:
@@ -1266,14 +1269,19 @@ class TilemapEditMixin(_Host):
         pinned = self._folds_palette_rows()
         start = self._color_table_base(pinned=pinned)
         space = self._index_space()
-        colors = tuple(
+        colors = [
             doc.palette.color(start + at) for at in range(drawn.palette_rows * space)
-        )
+        ]
+        if doc.view.transparent_zero:
+            # The stride _paint_grid clears the image's table at.
+            colors = clear_zeros(colors, space if pinned else 256)
         rows = ceil_div(len(tiles), columns)
         picture = compose_window(tiles, columns, 0, rows, BlockLayout(columns))
         return (
-            TilePayload.from_tiles(tiles, colors, columns=columns),
-            self._paint_grid(picture, pinned=pinned),
+            TilePayload.from_tiles(tiles, tuple(colors), columns=columns),
+            self._paint_grid(
+                picture, pinned=pinned, transparent_zero=doc.view.transparent_zero
+            ),
         )
 
     def _sheet_selection_slots(self) -> tuple[list[int | None], int]:

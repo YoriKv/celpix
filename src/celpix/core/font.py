@@ -1409,7 +1409,7 @@ def font_alphabet(
 
     **Both are stated by hand**, and nothing fills a font's table in from the
     file. A container that stated one would be read whatever **Use as Font** said,
-    since that tick is what blanks ``chars`` and ``codes`` at the call site
+    since that checkbox is what blanks ``chars`` and ``codes`` at the call site
     (``docs/design/fontmap-entry.md`` §4) — so the one control over whether a
     sheet's codes mean anything would stop deciding it.
 

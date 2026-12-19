@@ -96,7 +96,7 @@ class FontAlphabetMixin(_Host):
     def _font_alphabet_available(self) -> bool:
         """Whether there is a font to edit the alphabet of.
 
-        A fontmap with nothing bound — or bound to a sheet not ticked **Use as
+        A fontmap with nothing bound — or bound to a sheet not checked **Use as
         Font** — answers False and says so on the text window's own badge
         instead: the alphabet has no entry to be written to until the Tiles combo
         names a declared font, and an editor over anything else would be a table
@@ -138,7 +138,7 @@ class FontAlphabetMixin(_Host):
         can change the picture, and that route passes ``sheet=True``.
 
         The skip only holds while the window is **already showing this font's
-        sheet**. An edit can also be what opens it — ticking Use as Font lands
+        sheet**. An edit can also be what opens it — checking Use as Font lands
         here through :meth:`_apply_font_alphabet` — and a window opened with the
         drawing skipped is a table with no rows under a sheet with no tiles.
         """
@@ -298,7 +298,7 @@ class FontAlphabetMixin(_Host):
     def _font_alphabet_status(self, font: Entry) -> str:
         """The readout: how much of the sheet has been spelled, and whose it is.
 
-        No badge of its own. The window is only ever open on a sheet ticked
+        No badge of its own. The window is only ever open on a sheet checked
         **Use as Font** (:meth:`_font_entry`), so everything it shows is read —
         and a table that is *not* read is reported where the codes are, on the
         text window.
@@ -397,9 +397,9 @@ class FontAlphabetMixin(_Host):
         # landed — so nothing here has to be joined back together.
         self._push_command(FontAlphabetCommand(self, font, label, before, after))
 
-    # -- the Use as Font tick ----------------------------------------------
+    # -- the Use as Font checkbox ------------------------------------------
     def _sync_use_as_font(self) -> None:
-        """Put the tick where the current entry left it, and only on a sheet.
+        """Put the checkbox where the current entry left it, and only on a sheet.
 
         Hidden rather than disabled off a pixels entry, and hidden by hand rather
         than through a capability: the view toolbar it sits on is shown for every
@@ -410,8 +410,8 @@ class FontAlphabetMixin(_Host):
         its cells *through* a font and cannot also be one
         (:attr:`~celpix.project.workspace.Entry.is_font_sheet`).
 
-        The tick follows that same answer rather than the raw flag, so a map
-        carrying a stale one from an older project shows nothing to untick.
+        The checkbox follows that same answer rather than the raw flag, so a map
+        carrying a stale one from an older project shows nothing to uncheck.
 
         Hidden by its **toolbar action**, which is the only handle that holds: a
         toolbar wraps a widget in a QWidgetAction and shows the widget again on
@@ -428,14 +428,14 @@ class FontAlphabetMixin(_Host):
     def _on_use_as_font_change(self, on: bool) -> None:
         """Declare (or stop declaring) that this sheet's tiles are letters.
 
-        Unticking **discards the table**, which is why it asks first: the tick is
+        Unchecking **discards the table**, which is why it asks first: the checkbox is
         the entry's whole answer to "are these letters", and a sheet that is not
         a font has no use for an origin, a run and a list of named codes. Keeping
         them would leave the project carrying a table nothing reads and nothing
-        shows — the editor is gated on the same tick (:meth:`_font_entry`), so
+        shows — the editor is gated on the same checkbox (:meth:`_font_entry`), so
         there would be no way to see what was being kept.
 
-        Cancelling puts the tick back and pushes nothing. Going ahead is one undo
+        Cancelling puts the checkbox back and pushes nothing. Going ahead is one undo
         step carrying all four fields, so Ctrl+Z brings the table back whole.
         """
         entry = self._workspace.current
@@ -446,13 +446,13 @@ class FontAlphabetMixin(_Host):
             return
         before = self._font_state(entry)
         if self._has_alphabet(entry) and not self._confirm(
-            f"{entry.name} has an alphabet typed against it. Unticking Use as "
+            f"{entry.name} has an alphabet typed against it. Unchecking Use as "
             "Font deletes it.\n\nUndo brings it back.",
             title="celPix - stop using as a font",
             accept="Delete alphabet",
             warn=True,
         ):
-            self._sync_use_as_font()  # put the tick back; nothing was declared
+            self._sync_use_as_font()  # put the checkbox back; nothing was declared
             return
         self._push_command(
             FontAlphabetCommand(
@@ -466,20 +466,20 @@ class FontAlphabetMixin(_Host):
 
     @staticmethod
     def _has_alphabet(entry: Entry) -> bool:
-        """Whether ``entry`` holds font data an untick would throw away.
+        """Whether ``entry`` holds font data an uncheck would throw away.
 
         The origin counts. A base with no run is a spin the user dialled against
         the sheet, and losing it silently is the same surprise as losing a
-        letter — while a sheet that has been ticked and never typed on has
+        letter — while a sheet that has been checked and never typed on has
         nothing to ask about, and asking anyway would train the answer out of
         them.
         """
         return bool(entry.font_chars or entry.font_codes or entry.font_base)
 
     def _declare_use_as_font(self, entry: Entry) -> None:
-        """Tick **Use as Font** on ``entry``, as its own undo step.
+        """Check **Use as Font** on ``entry``, as its own undo step.
 
-        Reached from the tick itself and from binding a fontmap to a sheet that
+        Reached from the checkbox itself and from binding a fontmap to a sheet that
         is not declared one yet (:meth:`~...tilemap_bar.TilemapBarMixin.
         _on_tile_binding_change`), so both routes land the same state by the same
         command and an undo takes the declaration back either way.
@@ -498,7 +498,7 @@ class FontAlphabetMixin(_Host):
 
     # -- the one apply path ------------------------------------------------
     def _apply_font_alphabet(self, font: Entry, state: FontAlphabetState) -> None:
-        """Land an alphabet on ``font`` — both command directions, and the tick.
+        """Land an alphabet on ``font`` — both command directions, and the checkbox.
 
         Every **open fontmap drawn through** ``font`` is re-read for it, not only
         the one on screen: the alphabet is the font's, so a second string bound to
@@ -508,12 +508,12 @@ class FontAlphabetMixin(_Host):
         (:meth:`~...session.SessionMixin._font_alphabet_for`) rather than calling
         the pipeline a second time here. It is the same question — what does this
         string read its codes through — and a second answer here could disagree
-        with the load path about whether an untick is read off ``use_as_font`` or
+        with the load path about whether an uncheck is read off ``use_as_font`` or
         off :attr:`~celpix.project.workspace.Entry.is_font_sheet`.
 
         Nothing here touches bytes, so no document is reloaded — an alphabet is a
         reading of cells that are already decoded. Two things it moves besides the
-        reading: the **tick** decides whether the sheet's Pattern groups a bound
+        reading: the **checkbox** decides whether the sheet's Pattern groups a bound
         string's glyphs (:meth:`~...session.SessionMixin._resync_glyph_layouts`),
         and a **dictionary** code spells out over as many positions as it has
         characters, so the alphabet decides how many a cell draws.
@@ -563,15 +563,15 @@ class FontAlphabetMixin(_Host):
         # where its lines end, and the table itself, so those three are refreshed
         # by name and nothing else runs.
         self._sync_use_as_font()
-        # The tick decides whether there is an alphabet to edit at all, so the
+        # The checkbox decides whether there is an alphabet to edit at all, so the
         # menu item follows it here rather than waiting for the next full refresh
-        # — an untick closes the window, and leaving View ▸ Font Alphabet enabled
+        # — unchecking closes the window, and leaving View ▸ Font Alphabet enabled
         # would offer to open one over nothing.
         self._font_alphabet_action.setEnabled(self._font_alphabet_available())
         self._canvas.set_line_ends(self._line_end_slots())
         # Only the windows already open: a refresh shows its window, and one the
         # user closed coming back on an edit or its undo would be unclosable.
-        # Ticking the box opens the editor on purpose (:meth:`_declare_use_as_font`).
+        # Checking the box opens the editor on purpose (:meth:`_declare_use_as_font`).
         if self._text.isVisible():
             self._refresh_text()
         if self._font_alphabet.isVisible():

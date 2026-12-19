@@ -12,9 +12,10 @@ draws through — the active one, or every row a pinned region or a map's cells
 name — and Qt's PNG writer turns that into a palette PNG, so an exported sheet
 opens in a sprite editor as an indexed image, with the palette and index
 identity intact. Colors keep the codec's own alpha; index 0 is exported opaque
-like any other entry (its color is preserved, not forced transparent) unless a
-tilemap's **Transparent 0** box is ticked, which the export follows as the
-canvas does — see ``docs/design/export.md``.
+like any other entry (its color is preserved, not forced transparent) unless
+the entry's **Transparent 0** box is checked, which the export follows as the
+canvas does, every palette row's index 0 included — see
+``docs/design/export.md``.
 
 This lives on the ``ui`` side because it produces ``QImage`` and uses Qt's image
 writer; the decode+compose core it calls (``pipeline.decode_and_compose``) is the
@@ -32,6 +33,7 @@ from celpix.core import gif
 from celpix.core.animation import Sequence
 from celpix.core.arrangement import BlockLayout, tile_first_pixel
 from celpix.core.document import Document
+from celpix.core.palette import clear_zeros
 from celpix.pipeline import pipeline
 from celpix.plugins.registry import Registry
 from celpix.ui import render_bridge
@@ -124,17 +126,23 @@ def _tilemap_image(
     top = min(256, drawn.palette_rows * index_space)
     base = 0 if doc.cells_carry_palette_rows else doc.view.palette_row * index_space
     table = _color_table(doc, base, top)
-    if doc.view.transparent_zero:
-        # The map's own Transparent 0 box, honoured here as on the canvas: a
-        # backdrop the user has cleared on screen leaves as a hole too, where the
-        # pixel path below never clears — its box does not exist to be ticked.
-        # The table starts on a row boundary either way, so every row's index 0
-        # sits at a multiple of ``index_space``.
-        table = render_bridge.clear_zeros(table, index_space)
     return render_bridge.paint_hidden(
-        render_bridge.indexed_image(drawn.grid, table),
+        render_bridge.indexed_image(drawn.grid, _cleared(doc, table, index_space)),
         drawn.hidden,
     )
+
+
+def _cleared(doc: Document, table: list[int], index_space: int) -> list[int]:
+    """``table`` with every row's index 0 transparent if the entry asks for it.
+
+    The entry's own Transparent 0 box, honored here as on the canvas: a
+    backdrop the user has cleared on screen leaves as a hole too. Every table
+    this module builds starts on a row boundary, so each row's index 0 sits at a
+    multiple of ``index_space``.
+    """
+    if not doc.view.transparent_zero:
+        return table
+    return clear_zeros(table, index_space)
 
 
 def document_image(doc: Document, registry: Registry) -> QImage:
@@ -183,9 +191,10 @@ def document_image(doc: Document, registry: Registry) -> QImage:
         # palette row. Sized to the highest row actually used, not blindly to 256,
         # so a two-palette sheet exports a two-row table.
         top = (max(biases) // index_space + 1) * index_space
-        return render_bridge.indexed_image(grid, _color_table(doc, 0, top))
-    table = _color_table(doc, view.palette_row * index_space, index_space)
-    return render_bridge.indexed_image(grid, table)
+        table = _color_table(doc, 0, top)
+    else:
+        table = _color_table(doc, view.palette_row * index_space, index_space)
+    return render_bridge.indexed_image(grid, _cleared(doc, table, index_space))
 
 
 def save_png(image: QImage, path: str) -> None:

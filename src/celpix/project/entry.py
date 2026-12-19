@@ -891,7 +891,7 @@ class Entry:
     # another font picks up that font's answer with nothing else to change.
     #
     # **Use as Font** on the view bar. The declaration, and the gate: an
-    # unticked entry's table is not read at all. Declared rather than inferred
+    # unchecked entry's table is not read at all. Declared rather than inferred
     # from the table being non-empty, for the reason `layout = "text"` on the map
     # is — it has to answer before there is a table to look at, and it is what
     # makes the editor reachable on a sheet nobody has typed a letter into yet.
@@ -1030,13 +1030,13 @@ class Entry:
 
     @property
     def is_font_sheet(self) -> bool:
-        """Whether this entry's tiles are letters — the tick *and* the kind.
+        """Whether this entry's tiles are letters — the checkbox *and* the kind.
 
         **Only a sheet of pixels can be a font**, which is why every reader asks
         this rather than :attr:`use_as_font` directly. A map has no tiles of its
         own to spell: its cells name another entry's, so a fontmap answering yes
         would offer itself as the font for a second string and read that string
-        through its own table. The tick is offered on a pixels entry alone, so a
+        through its own table. The checkbox is offered on a pixels entry alone, so a
         map carrying it can only be stale — an older project, or a hand-edited
         file — and this is what keeps that inert rather than load-bearing.
         """

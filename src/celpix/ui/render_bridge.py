@@ -23,9 +23,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from celpix.core.argb_grid import ArgbGrid
-from celpix.core.palette import Palette
-
-TRANSPARENT = 0x00000000
+from celpix.core.palette import Palette, clear_zeros
 
 # What a position the map does not draw is painted with. Black rather than the
 # canvas surround, because it stands for the *picture's* own background — the
@@ -33,27 +31,6 @@ TRANSPARENT = 0x00000000
 # of the exported file — where the surround stands for "no file here" and stops
 # at the canvas. Opaque, so an export carries it rather than a hole.
 HIDDEN_BACKGROUND = QColor(0x00, 0x00, 0x00)
-
-
-def clear_zeros(table: list[int], stride: int) -> list[int]:
-    """``table`` with every palette row's index 0 made fully transparent.
-
-    The console's rule, applied at the one seam where indices become pixels: index
-    0 of a BG palette row paints nothing. Doing it in the **colour table** rather
-    than to the grid is what keeps it free — no second rasterization, and the same
-    image object as before — and it is also the only place that can, since the
-    indices themselves have to stay editable as the numbers the file holds.
-
-    ``stride`` is the width of one palette row in colours (``2**bpp``), because
-    which entries mean "index 0" depends on whether the row is folded into the
-    indices: at ``stride`` 256 only entry 0 is one (:func:`render`, where the row
-    lives in the table's offset), and at 16 every sixteenth is (pinned regions,
-    where it lives in the indices).
-    """
-    out = list(table)
-    for at in range(0, len(out), max(1, stride)):
-        out[at] = TRANSPARENT
-    return out
 
 
 def render(
@@ -72,17 +49,18 @@ def render(
     is blitted straight to ``Format_ARGB32``, ignoring the palette.
 
     **Pinned palette regions** (:mod:`celpix.core.paletteregions`) render with
-    ``palette_base`` 0. There the row cannot live in the colour table, because one
+    ``palette_base`` 0. There the row cannot live in the color table, because one
     image has one table and the whole point is that different tiles render
     through different rows — so the row is folded into the *indices* upstream
     (``IndexGrid.shifted``) and the table is the palette itself, unoffset. An
     unpinned tile is shifted by the view's own row, so the two ways agree pixel
     for pixel wherever nothing is pinned.
 
-    ``transparent_zero`` clears index 0 (:func:`clear_zeros`) every ``row_stride``
-    entries. With the row in the table's offset, entry 0 is the only index 0
-    there is, which the default of 256 expresses; with the row in the indices,
-    ``row_stride`` has to be one palette row in colours, or every other row's
+    ``transparent_zero`` clears index 0
+    (:func:`~celpix.core.palette.clear_zeros`) every ``row_stride`` entries.
+    With the row in the table's offset, entry 0 is the only index 0 there is,
+    which the default of 256 expresses; with the row in the indices,
+    ``row_stride`` has to be one palette row in colors, or every other row's
     blank pixels would stay opaque. ``row_stride`` is read for nothing else.
     """
     if grid.bytes_per_pixel == 4:

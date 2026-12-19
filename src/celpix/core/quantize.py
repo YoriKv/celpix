@@ -20,6 +20,12 @@ pixels, symmetrically, never match a
 transparent palette entry while any opaque candidate exists, so an opaque black
 can't land on a transparent slot that merely stores black.
 
+That second half is how an entry's **Transparent 0** reaches an import: the
+caller hands over the candidates as the canvas draws them, every row's index 0
+clear (:func:`~celpix.core.palette.clear_zeros`), so index 0 is reached only by
+a clear pixel and never by an opaque one, even one equal to the color stored
+there.
+
 The exception is a source with *no* alpha anywhere — an editor that ignores the
 channel and leaves every pixel clear. There the zeros carry no meaning, so the
 caller flags ``ignore_alpha`` and each pixel matches by RGB as if opaque; a paste

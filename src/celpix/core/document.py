@@ -139,7 +139,7 @@ class ViewOptions:
     source as one wide bitmap ``columns`` tiles across instead of back-to-back
     tiles — a different byte walk applied before decode (arrangement's ``reflow_2d``).
 
-    The block axes are display state everywhere but on an entry ticked **Use as
+    The block axes are display state everywhere but on an entry checked **Use as
     Font**, where they say how big one glyph is: a character code numbers blocks,
     so an 8×16 font is 1×2 and a fontmap drawn through it follows
     (:attr:`Document.glyph_layout`, ``docs/design/fontmap-entry.md`` §4). ``columns``
@@ -266,16 +266,17 @@ class ViewOptions:
     # the grid's project-wide switch: the origin is worth marking on a sheet
     # whose offsets are being edited and is clutter on one being looked at.
     show_origin: bool = False
-    # Draw palette index 0 as nothing rather than as the colour sitting there.
+    # Draw palette index 0 as nothing rather than as the color sitting there.
     # On the console index 0 of a BG palette row is **transparent** — the backdrop
     # shows through — so a tile whose pixels are all 0 occupies space and paints
     # none of it. That is how these formats say "empty": a screen's blank cell
     # names a real tile number whose art happens to be a run of zero bytes
     # (``docs/graphics-formats-reference/scgcad-formats.md``), and drawing it
-    # opaque turns a third of a map into a flat slab of whichever colour row 0
-    # holds. Off by default because index 0 is an ordinary colour to edit and
-    # hiding it wholesale would be the wrong default for a pixel document; the
-    # tilemap bar is where it can be asked for, on the entry it answers for.
+    # opaque turns a third of a map into a flat slab of whichever color row 0
+    # holds. Off by default because index 0 is an ordinary color to edit and
+    # hiding it wholesale would be the wrong default for a pixel document. Every
+    # indexed render of the entry and its PNG export read it; a direct-color
+    # format has no index 0 and ignores it.
     transparent_zero: bool = False
 
 

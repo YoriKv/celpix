@@ -38,7 +38,7 @@ The tile sheets are 3bpp and compressed. They are stored one after another.
 
 1. In **Offset** under the canvas, type `$459F9` and press Enter.
 2. Set **Pixel** to **SNES 3bpp, loaded as 4bpp (8x8)**. The game expands these
-   sheets to 4bpp when it loads them, so their palette rows are 16 colours.
+   sheets to 4bpp when it loads them, so their palette rows are 16 colors.
 
 ![The first sheet's bytes, still packed](images/02-raw-bytes.png)
 
@@ -116,7 +116,7 @@ Make the other three slices:
 3. Click **Pixel Mode** (E).
 4. Select a tool: Select, Pencil, Eyedropper, Fill, Line, Rectangle, Filled
    Rectangle, Ellipse, Filled Ellipse or Replace Color (keys 1 to 9, then 0).
-5. Select a colour in the **Palette** dock and draw.
+5. Select a color in the **Palette** dock and draw.
 
 ![Drawing on a tile](images/05-pixel-edit.png)
 

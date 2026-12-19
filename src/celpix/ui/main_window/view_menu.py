@@ -319,7 +319,7 @@ class ViewMenuMixin(_Host):
         against the string. Both windows open on a fontmap and sit side by side.
 
         Enabled wherever there is a **font** to write to - a bound one under a
-        fontmap, or a sheet ticked Use as Font - and not on there being a table
+        fontmap, or a sheet checked Use as Font - and not on there being a table
         already, since the empty table is the thing it exists to fill in
         (:meth:`~...font_alphabet.FontAlphabetMixin._font_alphabet_available`).
         """

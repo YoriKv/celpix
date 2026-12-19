@@ -45,7 +45,7 @@ which palette it uses are all decided by the game's drawing code.
 | Animations | Each map's animations come from the game's own timers: walk steps of 2, 4 or 7 frames by speed, Goomba's walk flips every 8 frames, Bowser's legs swap every 32. The map's name lists them in order. |
 | Editing | In **Edit Subsprites**, pick a piece and change its tile. That writes the one ROM byte the tile came from, and every piece drawn from that byte follows. Positions, flips and palettes are decided by the game's code, so they can't be changed. Pixels are edited on the sprite pattern table. |
 | Tiles | Three sheets from the CHR ROM: the 256 sprite tiles, the font (background tiles `$00`-`$2F`) and the level tiles (`$30`-`$EB`). |
-| Palettes | Ten screen palettes, each a [composite](VRAM-Windows) of the ROM's own palette bytes: an area's palette list, its backdrop colour and the player's colours. Changing a colour writes it back to the table it came from. |
+| Palettes | Ten screen palettes, each a [composite](VRAM-Windows) of the ROM's own palette bytes: an area's palette list, its backdrop color and the player's colors. Changing a color writes it back to the table it came from. |
 
 ## [Zatch Bell! Electric Arena (USA)](https://github.com/YoriKv/celpix/tree/main/sample-project-public/zatchbell)
 
@@ -67,5 +67,5 @@ numbers start again at 0.
 | Animations | Each fighter has a table of 117 animations, and that table is the entry. **View ▸ Animation…** plays them. A step is a frame number and how long it shows. Animations the fighter doesn't use point at the first one. |
 | The bank | The frame table, the piece lists and the animation steps aren't slices. The plugin reads them from a ROM range bound as an input ([Plugin Inputs](Plugin-Inputs)). |
 | Editing | Pixels are edited on a fighter's art entry, which is raw GBA 4bpp. The frames are read-only: where the pieces go can't be changed. |
-| Palettes | Each fighter has two 16-colour BGR555 palettes side by side in the ROM, the normal colours and the alternate. An entry reads them by offset, so **Palette Row** 1 shows the alternate. |
+| Palettes | Each fighter has two 16-color BGR555 palettes side by side in the ROM, the normal colors and the alternate. An entry reads them by offset, so **Palette Row** 1 shows the alternate. |
 | Names | The ROM doesn't name its fighters. Entries carry a name where the art makes it clear and a number alone where it doesn't. |

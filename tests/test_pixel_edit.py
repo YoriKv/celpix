@@ -13,6 +13,7 @@ from __future__ import annotations
 from PySide6.QtCore import QEvent, QPointF, QRect, Qt
 from PySide6.QtGui import QMouseEvent
 
+from celpix.ui import render_bridge
 from celpix.ui.canvas import Canvas
 from celpix.ui.main_window import MainWindow
 from celpix.ui.main_window.transform import OP_FLIP_H
@@ -595,6 +596,54 @@ def test_copy_clear_paste_round_trips(qtbot, tmp_path) -> None:
     assert window._float_grid is not None
     window._float_pos = (0, 0)  # drag it back over the hole...
     window._commit_float()  # ...and set it down
+    assert [[_pixel(window, x, y) for x in range(3)] for y in range(3)] == original
+
+
+def test_transparent_zero_matches_only_a_clear_pixel_onto_index_0(
+    qtbot, tmp_path
+) -> None:
+    """With Transparent 0 on, index 0 is the hole: a clear pixel from another
+    program lands on it, and an opaque one never does — not even one exactly
+    the colour stored at index 0, which goes to the nearest other entry."""
+    from PySide6.QtGui import QGuiApplication, QImage
+
+    window = _window(qtbot, tmp_path)
+    window._transparent_zero_box.setChecked(True)
+    palette = window._doc.palette
+    image = QImage(3, 1, QImage.Format.Format_ARGB32)
+    image.setPixel(0, 0, palette.color(0) | 0xFF000000)  # entry 0's own colour
+    image.setPixel(1, 0, 0x00000000)  # clear
+    image.setPixel(2, 0, palette.color(1) | 0xFF000000)
+    QGuiApplication.clipboard().setImage(image)
+
+    window._pixel_paste()
+    grid = window._float_grid
+    assert grid is not None
+    assert grid.get(0, 0) != 0
+    assert (grid.get(1, 0), grid.get(2, 0)) == (0, 1)
+    _region, report = window._fit_pixel_region(
+        render_bridge.argb_grid_from_image(image)
+    )
+    assert report.exact_colors == 2  # the clear pixel and entry 1, not entry 0's
+
+
+def test_a_copy_round_trips_index_0_under_transparent_zero(qtbot, tmp_path) -> None:
+    """A copy carries index 0 clear, as the canvas draws it, so pasting it back
+    lands each index-0 pixel on index 0 rather than on the nearest opaque
+    colour to the one stored there."""
+    window = _window(qtbot, tmp_path)
+    window._transparent_zero_box.setChecked(True)
+    window._tool = Tool.SELECT
+    window._marquee = QRect(0, 0, 1, 1)
+    window._pixel_clear()
+    original = [[_pixel(window, x, y) for x in range(3)] for y in range(3)]
+    assert original[0][0] == 0 and any(v for row in original for v in row)
+    window._marquee = QRect(0, 0, 3, 3)
+    window._pixel_copy()
+    window._pixel_clear()
+    window._pixel_paste()
+    window._float_pos = (0, 0)
+    window._commit_float()
     assert [[_pixel(window, x, y) for x in range(3)] for y in range(3)] == original
 
 

@@ -65,7 +65,6 @@ from PySide6.QtWidgets import (
 from celpix.core.document import Document
 from celpix.core.errors import PipelineError, Stage, fault_origin, fault_report
 from celpix.core.palette import Palette
-from celpix.core.sprite import FrameLayout
 from celpix.plugins.compress_reshape import write_preset
 from celpix.plugins.discovery import PROJECT_PLUGIN_DIRNAME, PluginLoadIssue
 from celpix.plugins.registry import Registry, default_registry
@@ -410,17 +409,6 @@ class MainWindow(
         # And the pinned palette regions, for the same reason: _refresh_view asks
         # them for every slot's palette row before it can draw anything.
         self._init_palette_regions()
-        # Whether a sprite map shows its empty frame slots. Here rather than with
-        # the binding bar that owns the box, because _refresh_view's view capture
-        # reads it and the bar is built after this point.
-        self._show_all_frames = False
-        # And how its frames are boxed, and whether the origin is drawn: the
-        # Frame bar's answers, here for the same reason (``frame_bar.py``).
-        self._frame = FrameLayout()
-        self._show_origin = False
-        # Whether a tilemap draws palette index 0 as the backdrop. Here for the
-        # same reason, and read by the same capture.
-        self._transparent_zero = False
         # The visit trail, before the first entry can become current (the empty
         # state at the tail of this method already is a current-entry change).
         self._init_history()
@@ -1818,7 +1806,7 @@ class MainWindow(
 
         The counterpart of :meth:`_alert` and the default surface for its kind:
         a gesture whose consequence reaches past what the user is looking at -
-        one control re-declaring a *different* entry, an untick that discards a
+        one control re-declaring a *different* entry, an uncheck that discards a
         table - stops here first. Cancel is the answer to a dialog dismissed any
         other way, so a stray Escape can only ever leave things as they were.
 

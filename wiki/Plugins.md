@@ -21,7 +21,7 @@ not loaded.
 | `reshape/` | reshape | a byte reordering applied to a whole region |
 | `compression/` | compression | a packing scheme, unpacked before the data is interpreted |
 | `pixel/` | interpret | how bytes become tiles |
-| `palette/` | interpret | how bytes become colours |
+| `palette/` | interpret | how bytes become colors |
 | `tilemap/` | interpret | how bytes become references to tiles: maps, screens, text, sprite frames |
 
 ## 2. Examples
@@ -70,7 +70,7 @@ files; keep them stable.
 
 ## 4. Trust
 
-| Event | Behaviour |
+| Event | Behavior |
 |---|---|
 | New `.py` file | celPix asks before loading it. Default: No |
 | Approved | Remembered by the file's content hash |

@@ -78,6 +78,34 @@ def test_render_bridge_transparent_zero_clears_every_rows_index_0(qtbot) -> None
     assert all(image.pixel(x, 0) >> 24 == 0xFF for x in range(4))
 
 
+def test_transparent_zero_clears_index_0_on_a_pixel_sheet(qtbot, tmp_path) -> None:
+    """The box is not a tilemap's alone: a tile sheet's blank pixels clear too —
+    on the canvas, in a float lifted off it, and in the PNG export — so a
+    selection does not turn index 0 opaque by being picked up.
+    """
+    from PySide6.QtCore import QRect
+
+    from celpix.ui import export
+
+    px = tmp_path / "s.4bpp.sfc"
+    px.write_bytes(b"\x00" * 32 + b"\xff" * 32)  # tile 0 blank, tile 1 solid
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._load_pixel(str(px))
+    assert window._canvas._image.pixel(0, 0) >> 24 == 0xFF
+
+    window._transparent_zero_box.setChecked(True)
+    image = window._canvas._image
+    assert [image.pixel(x, 0) >> 24 for x in (0, 8)] == [0, 0xFF]
+    exported = export.document_image(window._doc, window._registry)
+    assert [exported.pixel(x, 0) >> 24 for x in (0, 8)] == [0, 0xFF]
+
+    window._marquee = QRect(0, 0, 16, 8)
+    window._lift_float(cut=False)
+    lifted = window._canvas._float_image
+    assert [lifted.pixel(x, 0) >> 24 for x in (0, 8)] == [0, 0xFF]
+
+
 def test_render_bridge_empty_grid_is_null(qtbot) -> None:
     assert render_bridge.render(IndexGrid(0, 0), Palette([])).isNull()
 
@@ -1094,6 +1122,7 @@ def test_view_as_palette_swaps_the_compression_group_for_a_color_format(
     # Swatches are colours, not indices: nothing reads a palette row.
     assert not window._palette_row.isEnabled()
     assert not window._row_base.isEnabled()
+    assert not window._transparent_zero_box.isEnabled()
     # Bytes 0..1 = 0x0E01 in BGR555 -> r=1, g=16, b=3, replicated to 8 bits.
     assert window._window_grid().get(0, 0) == 0xFF088418
 
@@ -1114,6 +1143,7 @@ def test_view_as_palette_swaps_the_compression_group_for_a_color_format(
     combo.setCurrentIndex(combo.findData("preset.pixel.snes-4bpp"))
     assert window._doc.bytes_per_tile == 32
     assert window._palette_row.isEnabled() and window._row_base.isEnabled()
+    assert window._transparent_zero_box.isEnabled()
     assert window._compression_action.isVisible()
     assert not window._palette_view_action.isVisible()
     window._capture_session()

@@ -1127,7 +1127,8 @@ def register(registry):  # noqa: ANN001, ANN201 - the discovery registrar
         SmbPlayer(
             "SMB player (PlayerGraphicsTable, drawn as $EFBE draws it)",
             "Set",
-            "Which of the player's frame sets to draw:\nbig, small, or the size changes.",
+            "Which of the player's frame sets to draw:\n"
+            "big, small, or the size changes.",
         )
     )
     registry.register_format(
@@ -1148,6 +1149,7 @@ def register(registry):  # noqa: ANN001, ANN201 - the discovery registrar
         SmbCodeSprite(
             "SMB code sprite (tile numbers that are operands)",
             "Object",
-            "Which draw routine this run of code belongs to:\nits immediates are the sprite.",
+            "Which draw routine this run of code belongs to:\n"
+            "its immediates are the sprite.",
         )
     )

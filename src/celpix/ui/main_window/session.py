@@ -650,13 +650,13 @@ class SessionMixin(_Host):
         Nothing is reloaded. The glyph layout decides which *tiles* a code draws
         and no byte moves when it changes, so the bound documents are amended in
         place and their next repaint composes the new picture. A sheet that is
-        not a font groups nothing, so unticking **Use as Font** takes the
+        not a font groups nothing, so unchecking **Use as Font** takes the
         grouping off its strings here too; a document already on the answer is
         left alone, cache and all.
 
         Called on every render, so a sheet that is not a font leaves at once
         unless some open document still carries a grouping it could be holding
-        — the one case an untick has something to take away.
+        — the one case an uncheck has something to take away.
         """
         if not font.is_font_sheet and not any(
             other.doc is not None and other.doc.glyph_layout is not None
@@ -894,36 +894,17 @@ class SessionMixin(_Host):
         # like any other (``docs/design/palette-editing.md`` §2).
         is_file = entry.kind in (EntryKind.FILE, EntryKind.PALETTE)
         self._place_origin(view.tile_offset, view.byte_nudge)
-        # The rearrangement belongs to the entry, like the offset: switching away
-        # and back must find the tiles where they were left. Any drag in flight
-        # belonged to the entry being left, so it goes with it. Stored unbounded,
-        # like the pinned regions below: a codec with bigger tiles leaves fewer of
-        # them, and bounding here would drop the rest of the map with no step to
-        # bring it back - :meth:`_active_tile_rearrangement` bounds on read.
+        # The rearrangement and the pinned palette regions live on the entry's
+        # view, so switching brings them along with nothing to copy. Any drag in
+        # flight belonged to the entry being left, so it goes with it. Both are
+        # stored unbounded and clipped on read (:meth:`_active_tile_rearrangement`,
+        # :meth:`_active_palette_regions`): a codec with bigger tiles leaves fewer
+        # of them, and bounding the stored value would drop the rest with no step
+        # to bring it back. Whether regions are *shown* does not switch with the
+        # entry: that is an app-wide preference in QSettings
+        # (``main_window/palette_regions.py``).
         self._cancel_rearrange_drag()
-        self._tile_rearrangement = view.tile_rearrangement
-        self._show_rearranged = view.show_rearranged
         self._sync_rearrange_actions()
-        # A sprite map's frame count is the entry's too, and for the reason the
-        # rearrangement is: switching away and back must show the same sheet. The
-        # box itself is filled from the binding bar's own refresh, which runs at
-        # the tail of the render this leads into.
-        self._show_all_frames = view.show_all_frames
-        # The frame box and the origin mark are the entry's on the same terms:
-        # where (0, 0) sits is the object's own convention.
-        self._frame = view.frame
-        self._show_origin = view.show_origin
-        # And the backdrop toggle with it: which cells read as empty is a fact
-        # about the map being looked at, so it must not follow the user from the
-        # last entry onto this one.
-        self._transparent_zero = view.transparent_zero
-        # Pinned palette regions belong to the entry for the same reason. Stored
-        # unbounded — _active_palette_regions clips at render time against the
-        # picture and the palette that are actually loaded, so a region survives a
-        # codec switch that temporarily puts it out of range. Whether they are
-        # *shown* does not switch with the entry: that is an app-wide preference
-        # in QSettings (``main_window/palette_regions.py``).
-        self._palette_regions = view.palette_regions
         self._selected_tile = session.selected_tile
         self._selected_last = (
             session.selected_last
@@ -1014,6 +995,8 @@ class SessionMixin(_Host):
         # closing a tilemap runs no render, so the binding bar would otherwise
         # stay on screen describing an entry that is gone.
         self._sync_tilemap_bar()
+        # And the Transparent 0 box, which grays with no entry to hold its answer.
+        self._sync_transparent_zero()
         self._canvas.set_image(QImage())
         # Also after _doc is cleared: nothing else runs on the way out of a
         # document, so the tile size would otherwise still read the old entry's.

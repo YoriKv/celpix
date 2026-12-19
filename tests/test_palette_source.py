@@ -2238,7 +2238,77 @@ def test_a_pinned_region_renders_through_its_own_row(qtbot, tmp_path) -> None:
     window._palette_row.setValue(0)
     window._show_palette_regions_action.setChecked(False)
     assert window._canvas._image.pixelColor(36, 4) == unpinned.pixelColor(36, 4)
-    assert not window._palette_regions.is_empty()
+    assert not window._doc.view.palette_regions.is_empty()
+
+
+def test_a_tile_copy_leaves_in_the_colours_the_canvas_shows(qtbot, tmp_path) -> None:
+    """A copy of pinned tiles under a Palette Row other than 0: the pins fold the
+    row into the indices, so the image's table must not offset by it again."""
+    from celpix.ui import clipboard
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._load_pixel(str(_make_snes_file(tmp_path)))
+    window._columns.setValue(8)
+    window._rows.setValue(1)
+    window._set_linear_selection(4, 7)
+    window._palette_row.setValue(2)
+    window._pin_selection()
+    window._palette_row.setValue(1)
+    shown = window._canvas._image.copy()
+
+    window._set_linear_selection(0, 7)
+    window._copy_selection()
+    image = clipboard.take_image()
+    assert image is not None
+    assert [image.pixel(x, 4) for x in (4, 36)] == [shown.pixel(x, 4) for x in (4, 36)]
+
+
+def test_previews_and_floats_draw_a_pinned_tile_through_its_own_row(
+    qtbot, tmp_path
+) -> None:
+    """The edit paths work on stored indices, the canvas on pinned ones.
+
+    A stroke's preview, a pixel float and the rearrange tool's carried tiles are
+    each drawn from the unshifted grid, so each has to put the pins back or a
+    pinned tile flashes to the view row's colors the moment it is touched.
+    """
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._load_pixel(str(_make_snes_file(tmp_path)))
+    window._columns.setValue(8)
+    window._rows.setValue(1)
+    unpinned = window._canvas._image.copy()
+    window._set_linear_selection(4, 7)
+    window._palette_row.setValue(2)
+    window._pin_selection()
+    window._palette_row.setValue(0)
+    base = window._canvas._image.copy()
+    assert base.pixel(36, 4) != unpinned.pixel(36, 4)  # the two rows differ here
+
+    # The whole-window preview, pinned and unpinned tiles alike.
+    window._render_preview(window._window_grid())
+    preview = window._canvas._image
+    assert preview.pixel(36, 4) == base.pixel(36, 4)
+    assert preview.pixel(4, 4) == base.pixel(4, 4)
+
+    # A float straddling both halves, drawn through the rows under it.
+    window._float_grid = window._window_grid()
+    window._float_pos = (-32, 0)  # tile 4 lands on tile 0's place: unpinned
+    window._show_float()
+    assert window._canvas._float_image.pixel(36, 4) == unpinned.pixel(36, 4)
+    window._float_pos = (0, 0)
+    window._show_float()
+    assert window._canvas._float_image.pixel(36, 4) == base.pixel(36, 4)
+    window._float_grid = None
+
+    # Carried tiles keep the row of the place they were picked up from.
+    window._refresh_view()
+    window._set_rearranging(True)
+    window._on_rearrange_started(5)  # carries the selection, tiles 4-7
+    window._show_rearrange_drag((0, 0))
+    assert window._canvas._float_image.pixel(4, 4) == base.pixel(36, 4)
+    window._cancel_rearrange_drag()
 
 
 def test_a_pinned_region_follows_the_picture_across_a_bit_depth_switch(
@@ -2260,7 +2330,7 @@ def test_a_pinned_region_follows_the_picture_across_a_bit_depth_switch(
     window._apply_pixel_config("preset.pixel.nes-2bpp", 0)
     assert window._doc.bytes_per_tile == 16  # the bytes were re-cut...
     area = window._doc.tile_width * window._doc.tile_height
-    rows = [window._palette_regions.row_at(t * area, 0) for t in range(8)]
+    rows = [window._doc.view.palette_regions.row_at(t * area, 0) for t in range(8)]
     assert rows == [0, 0, 1, 1, 0, 0, 0, 0]  # ...the pinned tiles were not
 
 
@@ -2380,7 +2450,7 @@ def test_pinning_lands_on_the_colours_that_were_selected(qtbot, tmp_path) -> Non
 
     window._set_linear_selection(4, 7)
     window._pin_selection()
-    assert window._palette_regions.row_at(4 * area, 0) == 3  # 11, counted back
+    assert window._doc.view.palette_regions.row_at(4 * area, 0) == 3  # 11, counted back
     assert "palette row 11" in window.statusBar().currentMessage()  # said as shown
 
     # The pinned half keeps row 11's colours when the view moves off it, and the
@@ -2396,14 +2466,16 @@ def test_pinning_lands_on_the_colours_that_were_selected(qtbot, tmp_path) -> Non
     window._palette_row.setValue(2)
     window._set_linear_selection(0, 3)
     window._pin_selection()
-    assert window._palette_regions.row_at(0, 0) == 2 - 8
+    assert window._doc.view.palette_regions.row_at(0, 0) == 2 - 8
     assert window._tile_biases([0])[0] == 2 * 16
 
     # With wrapping on the same pin is stored inside the palette instead, and
     # draws through the same row — the two readings agree about what was picked.
     window._wrap_palette_rows_action.setChecked(True)
     window._pin_selection()
-    assert window._palette_regions.row_at(0, 0) == 10  # (2 - 8) of sixteen rows
+    assert (
+        window._doc.view.palette_regions.row_at(0, 0) == 10
+    )  # (2 - 8) of sixteen rows
     assert window._tile_biases([0])[0] == 2 * 16
 
 

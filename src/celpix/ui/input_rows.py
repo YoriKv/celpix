@@ -92,7 +92,7 @@ class InputRow(QWidget):
         raise NotImplementedError
 
     def set_problem(self, detail: str | None) -> None:
-        """The status mark: a tick, or a warning whose tooltip says why."""
+        """The status mark: a check mark, or a warning whose tooltip says why."""
         if detail is None:
             self._status.setText(_OK_MARK)
             self._status.setToolTip("Resolves")

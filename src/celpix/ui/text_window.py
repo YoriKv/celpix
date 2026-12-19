@@ -114,7 +114,7 @@ WORD_WRAP_KEY = "view/text_word_wrap"
 # it moves the string closer to the end of a region it may not pass. A mode that
 # dangerous should be a thing you turned on, not a thing a session last week left
 # on: the cost of it being wrong is text pushed off the end, and the cost of
-# re-ticking a box is one click.
+# re-checking a box is one click.
 
 
 class TextWindow(ToolWindow):

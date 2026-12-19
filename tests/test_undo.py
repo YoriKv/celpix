@@ -139,7 +139,7 @@ def test_a_rearrangement_survives_a_switch_through_fewer_tiles(qtbot, tmp_path) 
         window._pixel_preset.findData("preset.pixel.snes-2bpp")
     )
     many = window._doc.tile_count
-    stored = window._tile_rearrangement.swap_many([(0, many - 1)])
+    stored = window._doc.view.tile_rearrangement.swap_many([(0, many - 1)])
     window._set_tile_rearrangement(stored)
     window._pixel_preset.setCurrentIndex(
         window._pixel_preset.findData("preset.pixel.snes-4bpp")
@@ -147,7 +147,7 @@ def test_a_rearrangement_survives_a_switch_through_fewer_tiles(qtbot, tmp_path) 
     assert window._doc.tile_count < many
     _add_slice(window, path)  # activates the slice
     window._activate_entry(file_entry)
-    assert window._tile_rearrangement == stored
+    assert window._doc.view.tile_rearrangement == stored
     assert window._doc.view.tile_rearrangement == stored
 
 
@@ -497,15 +497,15 @@ def test_pinning_a_selection_is_one_undoable_step_that_leaves_bytes_clean(
     window._pin_selection()
 
     assert stack.count() == before + 1
-    assert not window._palette_regions.is_empty()
+    assert not window._doc.view.palette_regions.is_empty()
     assert not entry.pixel_dirty  # display state, not an edit
-    pinned = window._palette_regions
+    pinned = window._doc.view.palette_regions
 
     stack.undo()
-    assert window._palette_regions.is_empty()
+    assert window._doc.view.palette_regions.is_empty()
     assert not entry.pixel_dirty
     stack.redo()
-    assert window._palette_regions == pinned
+    assert window._doc.view.palette_regions == pinned
 
     # Pinning the same tiles to the same row again is not a second history step.
     window._pin_selection()
@@ -786,7 +786,7 @@ def test_unpin_all_drops_every_region_and_arms_with_the_pinning(
     window._set_linear_selection(0, 3)
     window._palette_row.setValue(2)
     window._pin_selection()
-    pinned = window._palette_regions
+    pinned = window._doc.view.palette_regions
     # Nothing about the selection changed, so a stale sync would leave these grey.
     assert window._unpin_palette_action.isEnabled()
     assert window._unpin_all_action.isEnabled()
@@ -794,12 +794,12 @@ def test_unpin_all_drops_every_region_and_arms_with_the_pinning(
     before = stack.count()
     window._clear_selection()
     window._unpin_all()
-    assert window._palette_regions.is_empty()
+    assert window._doc.view.palette_regions.is_empty()
     assert stack.count() == before + 1
     assert not window._unpin_all_action.isEnabled()
 
     stack.undo()
-    assert window._palette_regions == pinned
+    assert window._doc.view.palette_regions == pinned
     assert window._unpin_all_action.isEnabled()
 
 
@@ -814,5 +814,5 @@ def test_unpinning_only_clears_the_selected_tiles(qtbot, tmp_path) -> None:
     window._unpin_selection()
 
     area = window._doc.tile_width * window._doc.tile_height
-    rows = [window._palette_regions.row_at(t * area, 0) for t in range(8)]
+    rows = [window._doc.view.palette_regions.row_at(t * area, 0) for t in range(8)]
     assert rows == [2, 2, 0, 0, 2, 2, 2, 2]

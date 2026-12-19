@@ -58,6 +58,7 @@ the right way round for a feature whose job is "colour what I am looking at".
 
 from __future__ import annotations
 
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING
 
@@ -65,6 +66,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 
 from celpix.core.arrangement import tile_first_pixel, tile_pixel_spans
+from celpix.core.palette import clear_zeros
 from celpix.core.paletteregions import PaletteRegions
 from celpix.core.quantize import ColorMatcher
 from celpix.core.tilemap import Cell
@@ -104,8 +106,9 @@ else:
 class PaletteRegionsMixin(_Host):
     """Pinned palette regions, a slice of the main window.
 
-    Owns the live :class:`~celpix.core.paletteregions.PaletteRegions`, the Palette
-    menu's view toggle, and the gestures that pin and unpin.
+    Owns the gestures that pin and unpin the entry's
+    :class:`~celpix.core.paletteregions.PaletteRegions` (stored on ``doc.view``)
+    and the Palette menu's view toggles.
     """
 
     # -- state -------------------------------------------------------------
@@ -116,7 +119,6 @@ class PaletteRegionsMixin(_Host):
         them: the transform bar carries them as buttons and is assembled before
         any menu exists, so they have to be there first.
         """
-        self._palette_regions = PaletteRegions()
         self._show_palette_regions = load_bool_setting(SHOW_PALETTE_REGIONS_KEY, True)
         # Whether each pinned tile is *labelled* with its row number, as
         # opposed to drawn through it. A local preference like the one above,
@@ -183,10 +185,11 @@ class PaletteRegionsMixin(_Host):
         """
         if self._doc is None or not self._show_palette_regions:
             return PaletteRegions()
-        if self._palette_regions.is_empty():
-            return self._palette_regions
         doc = self._doc
-        return self._palette_regions.bounded(
+        regions = doc.view.palette_regions
+        if regions.is_empty():
+            return regions
+        return regions.bounded(
             doc.tile_count * doc.tile_width * doc.tile_height,
             self._max_palette_row(),
         )
@@ -328,7 +331,7 @@ class PaletteRegionsMixin(_Host):
         """
         doc = self._doc
         has_selection = doc is not None and bool(self._selection_tiles())
-        pinned = doc is not None and not self._palette_regions.is_empty()
+        pinned = doc is not None and not doc.view.palette_regions.is_empty()
         if doc is not None and doc.is_tilemap:
             text, short = "Set &Selection's Palette Row", "Set Row"
             tip = "Write the current Palette Row into the selected cells"
@@ -659,35 +662,45 @@ class PaletteRegionsMixin(_Host):
         (which keeps the offset and so hands a grey off row 2 to whatever row 3
         happens to hold at that offset) means anything.
 
-        So the row comes off **by colour**: the entry on this row that shows the
-        colour the composed index names. A painted pixel still answers itself,
-        exactly — its colour is on this row by construction — and a relocated one
+        So the row comes off **by color**: the entry on this row that shows the
+        color the composed index names. A painted pixel still answers itself,
+        exactly — its color is on this row by construction — and a relocated one
         lands on the nearest thing the destination can draw, which is what moving
-        art between palette rows means. Where the colour is on the row verbatim
+        art between palette rows means. Where the color is on the row verbatim
         the index is recovered exactly, so a copy set back down where it was
         lifted is lossless.
 
-        Indices past the palette have no colour to match, and keep the remainder:
+        Indices past the palette have no color to match, and keep the remainder:
         it is what the render composed them from, and a table has to answer for
         all 256 either way.
 
         **Index 0 on a sprite object is the one exception**, and it is a symmetry
         rather than a special case: the sprite blit composes 0 *unbiased* — it is
-        the hole a piece leaves for whatever is behind it, not a colour of its row
+        the hole a piece leaves for whatever is behind it, not a color of its row
         (:func:`~celpix.pipeline.render._transparent_shift`) — so what comes back
-        off it is 0 whatever row the destination is on. Matched by colour instead,
+        off it is 0 whatever row the destination is on. Matched by color instead,
         a hole became whichever entry of the row looked most like the palette's
         first: transparency turned opaque by being cleared, or by being moved.
+
+        Under **Transparent 0** the colors are the ones drawn, every row's index
+        0 clear (:func:`~celpix.core.palette.clear_zeros`), on both sides of the
+        match. A hole off any row then lands on this row's hole, and an opaque
+        color never does, which is the rule a paste follows to get here
+        (:meth:`~...pixel_edit.PixelEditMixin._pixel_import_target`): a clear
+        pasted pixel is composed index 0 whatever row it is set down on.
         """
         assert self._doc is not None
         palette = self._doc.palette
-        matcher = ColorMatcher([palette.color(base + i) for i in range(space)])
+        colors = [palette.color(i) for i in range(max(len(palette), base + space))]
+        if self._doc.view.transparent_zero:
+            colors = clear_zeros(colors, space)
+        matcher = ColorMatcher(colors[base : base + space])
         table = bytearray(256)
         for i in range(256):
             if base <= i < base + space:
                 table[i] = i - base
             elif i < len(palette):
-                table[i] = matcher.match(palette.color(i))[0]
+                table[i] = matcher.match(colors[i])[0]
             else:
                 table[i] = i % space
         if self._doc.is_sprite:
@@ -868,8 +881,9 @@ class PaletteRegionsMixin(_Host):
         if not spans:
             return
         row = self._named_row_picked()
-        after = self._palette_regions.assigned(spans, row)
-        if after == self._palette_regions:
+        before = self._doc.view.palette_regions
+        after = before.assigned(spans, row)
+        if after == before:
             return  # already pinned there — not a history step
         shown = self._drawn_palette_row(row)
         self._push_command(
@@ -877,7 +891,7 @@ class PaletteRegionsMixin(_Host):
                 self,
                 self._workspace.current,
                 f"pin palette row {shown}",
-                self._palette_regions,
+                before,
                 after,
             )
         )
@@ -893,15 +907,16 @@ class PaletteRegionsMixin(_Host):
         spans = self._selection_spans()
         if not spans:
             return
-        after = self._palette_regions.cleared(spans)
-        if after == self._palette_regions:
+        before = self._doc.view.palette_regions
+        after = before.cleared(spans)
+        if after == before:
             return
         self._push_command(
             PaletteRegionsCommand(
                 self,
                 self._workspace.current,
                 "unpin palette row",
-                self._palette_regions,
+                before,
                 after,
             )
         )
@@ -916,25 +931,29 @@ class PaletteRegionsMixin(_Host):
         """
         if self._doc is None or self._applying_undo:
             return
-        if self._palette_regions.is_empty():
+        before = self._doc.view.palette_regions
+        if before.is_empty():
             return
         self._push_command(
             PaletteRegionsCommand(
                 self,
                 self._workspace.current,
                 "unpin all palette rows",
-                self._palette_regions,
+                before,
                 PaletteRegions(),
             )
         )
         self.statusBar().showMessage("Unpinned every region.")
 
     def _set_palette_regions(self, regions: PaletteRegions) -> None:
-        """Land a set of regions — :class:`PaletteRegionsCommand`'s apply, and the
-        restore path. Rebuilds the view, since it changes how slots are coloured."""
-        self._palette_regions = regions
+        """Land a set of regions on the entry's view — :class:`PaletteRegionsCommand`'s
+        apply, which has reached the entry first. Stored unbounded, as given:
+        :meth:`_active_palette_regions` clips on read. Rebuilds the view, since it
+        changes how slots are colored, and that refresh is also what drops the
+        pen's cached bias map."""
+        assert self._doc is not None
+        self._doc.view = replace(self._doc.view, palette_regions=regions)
         # Unpin All hangs off whether anything is pinned rather than off the
-        # selection, so this is the only path that can arm or disarm it.
+        # selection, so a pin or unpin has to re-arm it.
         self._sync_pin_actions()
-        if self._doc is not None:
-            self._refresh_view()
+        self._refresh_view()

@@ -58,6 +58,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction, QImage, QKeySequence
 
 from celpix.core.capabilities import Capability
+from celpix.core.document import ViewOptions
 from celpix.core.draw import blit_region, extract_region
 from celpix.core.tilerearrangement import (
     TILE_ORIENT_NONE,
@@ -66,7 +67,6 @@ from celpix.core.tilerearrangement import (
     apply_orientation,
     compose_orientation,
 )
-from celpix.ui import render_bridge
 from celpix.ui.main_window.transform import TransformOp
 from celpix.ui.tools import EditMode
 from celpix.ui.undo_commands import TileRearrangementCommand
@@ -98,14 +98,18 @@ class RearrangeDrag:
     ``source`` is the composed window grid captured at press, kept so a transform
     key mid-drag can re-render the float without decoding again — and without
     reading back through the preview map, which by then is showing the *result*
-    of the drag rather than what is being carried. ``orient`` is the pending
-    display orientation, committed with the drop.
+    of the drag rather than what is being carried. ``source_biases`` is the
+    window's palette-row shift map at press for the same reason, None with
+    nothing pinned: a pin follows its tile, so the carried tiles keep the rows
+    they were drawn through where they were picked up. ``orient`` is the
+    pending display orientation, committed with the drop.
     """
 
     grab: tuple[int, int]
     positions: tuple[tuple[int, int], ...]
     offset: tuple[int, int]  # image pixels from the hovered cell's top-left
     source: object  # the window grid at press — an IndexGrid or ArgbGrid
+    source_biases: object  # IndexGrid | None — _window_bias_map at press
     orient: int = TILE_ORIENT_NONE
 
 
@@ -121,17 +125,16 @@ else:
 class RearrangeMixin(_Host):
     """The rearrange tool, a slice of :class:`~celpix.ui.main_window.window.MainWindow`.
 
-    Owns the live :class:`~celpix.core.tilerearrangement.TileRearrangement`, the
-    toolbar's two
-    checkable actions (arm the tool; show the rearranged order or the file's), and
-    the drag. See the module docstring for the semantics.
+    Owns the gestures that edit the entry's
+    :class:`~celpix.core.tilerearrangement.TileRearrangement` (stored on
+    ``doc.view``), the toolbar's two checkable actions (arm the tool; show the
+    rearranged order or the file's), and the drag with its preview. See the
+    module docstring for the semantics.
     """
 
     # -- state -------------------------------------------------------------
     def _init_rearrange(self) -> None:
         """Seed the rearrange state. Called from the window's constructor."""
-        self._tile_rearrangement = TileRearrangement()
-        self._show_rearranged = True
         self._rearranging = False
         self._rearrange_drag: RearrangeDrag | None = None
         # The cell the drag is hovering, so a transform key mid-drag can re-preview
@@ -140,6 +143,8 @@ class RearrangeMixin(_Host):
         # The map the *preview* renders through while a drag hovers a legal
         # drop: the committed map with the pending swap already in it, so what
         # is on screen during the drag is exactly what releasing would leave.
+        # Kept apart from ``doc.view.tile_rearrangement``, which only a committed
+        # step (:class:`TileRearrangementCommand`) writes.
         self._rearrange_preview: TileRearrangement | None = None
 
     def _rearrange_available(self) -> bool:
@@ -185,7 +190,9 @@ class RearrangeMixin(_Host):
         than rewriting it — turn the tool off and the view goes back to whatever
         the user asked for.
         """
-        return self._show_rearranged or self._rearranging
+        return self._rearranging or (
+            self._doc is not None and self._doc.view.show_rearranged
+        )
 
     def _active_tile_rearrangement(self) -> TileRearrangement:
         """The rearrangement in force for reading and writing tiles.
@@ -211,10 +218,10 @@ class RearrangeMixin(_Host):
         What every gesture builds on and compares against, so a gesture reads the
         map exactly as it is drawn. The stored one stays whole - a step's before
         state is it, so an undo gives back anything the edit's bounding dropped.
+        Every caller is a gesture on an open document.
         """
-        if self._doc is None:
-            return self._tile_rearrangement
-        return self._tile_rearrangement.bounded(self._doc.tile_count)
+        assert self._doc is not None
+        return self._doc.view.tile_rearrangement.bounded(self._doc.tile_count)
 
     # -- toolbar -----------------------------------------------------------
     def _build_rearrange_actions(self, bar) -> None:  # noqa: ANN001 — a QToolBar
@@ -314,11 +321,11 @@ class RearrangeMixin(_Host):
         One undo step, like the drop that built the map: the setting is the
         entry's and the project file keeps it, so switching a rearrangement off
         is a change to the saved document rather than a way of glancing at the
-        file underneath. With nothing open there is no entry to carry it, and it
-        lands through the apply helper directly.
+        file underneath. With nothing open the action is disabled
+        (:meth:`_rearrange_available`), so there is always an entry to carry it.
         """
         self._push_view_toggle(
-            "_show_rearranged",
+            "show_rearranged",
             "show rearranged tiles" if on else "show the file's own tile order",
             on,
         )
@@ -337,9 +344,14 @@ class RearrangeMixin(_Host):
             # Re-enters here once with _rearranging already False, so it settles.
             self._set_rearranging(False)
         show = self._show_rearranged_action
-        if show.isChecked() != self._show_rearranged:
+        # With nothing open the action is disabled, and shows the default a file
+        # opens on.
+        shown = (
+            self._doc.view if self._doc is not None else ViewOptions()
+        ).show_rearranged
+        if show.isChecked() != shown:
             with signals_blocked(show):
-                show.setChecked(self._show_rearranged)
+                show.setChecked(shown)
         show.setEnabled(available)
         tip = REARRANGE_TIP
         if self._doc is not None and not available:
@@ -374,11 +386,13 @@ class RearrangeMixin(_Host):
         )
 
     def _set_tile_rearrangement(self, tile_rearrangement: TileRearrangement) -> None:
-        """Land a rearrangement — :class:`TileRearrangementCommand`'s apply, and the
-        restore path. Rebuilds the view, since it changes what every slot shows."""
-        self._tile_rearrangement = tile_rearrangement
-        if self._doc is not None:
-            self._refresh_view()
+        """Land a rearrangement on the entry's view.
+
+        :class:`TileRearrangementCommand`'s apply, which has reached the entry
+        first. Rebuilds the view, since it changes what every slot shows."""
+        assert self._doc is not None
+        self._doc.view = replace(self._doc.view, tile_rearrangement=tile_rearrangement)
+        self._refresh_view()
 
     # -- the drag ----------------------------------------------------------
     def _on_rearrange_started(self, slot: int) -> None:
@@ -399,7 +413,11 @@ class RearrangeMixin(_Host):
         left = min(cx for cx, _ in carried)
         top = min(cy for _, cy in carried)
         self._rearrange_drag = RearrangeDrag(
-            grab, carried, ((left - grab[0]) * tw, (top - grab[1]) * th), source
+            grab,
+            carried,
+            ((left - grab[0]) * tw, (top - grab[1]) * th),
+            source,
+            self._window_bias_map(),
         )
         self._show_rearrange_drag(grab)
 
@@ -432,7 +450,7 @@ class RearrangeMixin(_Host):
         label = self._drop_label(drag, moves)
         self._push_command(
             TileRearrangementCommand(
-                self, entry, label, self._tile_rearrangement, new_map
+                self, entry, label, self._doc.view.tile_rearrangement, new_map
             )
         )
         if moves:
@@ -591,7 +609,11 @@ class RearrangeMixin(_Host):
             return
         self._push_command(
             TileRearrangementCommand(
-                self, entry, f"{op.verb} block", self._tile_rearrangement, new_map
+                self,
+                entry,
+                f"{op.verb} block",
+                self._doc.view.tile_rearrangement,
+                new_map,
             )
         )
 
@@ -627,7 +649,7 @@ class RearrangeMixin(_Host):
         label = f"{self._orient_verb(flags)} {self._orient_object(len(tiles))}"
         self._push_command(
             TileRearrangementCommand(
-                self, entry, label, self._tile_rearrangement, new_map
+                self, entry, label, self._doc.view.tile_rearrangement, new_map
             )
         )
 
@@ -768,8 +790,29 @@ class RearrangeMixin(_Host):
         left, top = min(c[0] for c in carried), min(c[1] for c in carried)
         right, bottom = max(c[0] for c in carried), max(c[1] for c in carried)
         out = type(grid)((right - left + 1) * tw, (bottom - top + 1) * th)
+        # Pinned rows go with the tiles, cut from where they were picked up (a
+        # slot's shift is uniform, so the orientation leaves it as it is). The
+        # blank cells between them take the view row's shift, as before pinning.
+        source_biases = drag.source_biases
+        biases = (
+            None
+            if source_biases is None
+            else self._view_row_biases(out.width, out.height)
+        )
         for cx, cy in carried:
             tile = extract_region(grid, cx * tw, cy * th, tw, th)
             tile = apply_orientation(tile, drag.orient)
             blit_region(out, tile, (cx - left) * tw, (cy - top) * th)
-        return render_bridge.render(out, self._doc.palette, self._palette_base())
+            if biases is not None:
+                blit_region(
+                    biases,
+                    extract_region(source_biases, cx * tw, cy * th, tw, th),
+                    (cx - left) * tw,
+                    (cy - top) * th,
+                )
+        # Through the float's color rule, Transparent 0 included: the carried
+        # tiles are the picture's own, and their blank pixels must not turn
+        # opaque the moment they are picked up.
+        if biases is None:
+            return self._region_image(out)
+        return self._paint_with_biases(out, biases, self._doc.view.transparent_zero)

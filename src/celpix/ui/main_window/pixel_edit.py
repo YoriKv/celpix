@@ -40,6 +40,7 @@ floating but really down.
 
 from __future__ import annotations
 
+import operator
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import TYPE_CHECKING
@@ -51,7 +52,8 @@ from PySide6.QtWidgets import QApplication
 from celpix.core import ceil_div, draw
 from celpix.core.arrangement import split_grid
 from celpix.core.errors import PipelineError
-from celpix.core.palette import format_argb
+from celpix.core.index_grid import IndexGrid
+from celpix.core.palette import clear_zeros, format_argb
 from celpix.core.quantize import QuantizeReport
 from celpix.core.tilemap import cell_orientation
 from celpix.core.tilerearrangement import unapply_orientation
@@ -133,6 +135,11 @@ class PixelEditMixin(_Host):
         self._float_pos = (0, 0)
         self._float_source_rect: QRect | None = None
         self._float_offset = (0, 0)
+        # The window's per-pixel palette-row shifts (:meth:`_window_bias_map`),
+        # built on first use after each refresh: a stroke previews on every
+        # mouse move, and the pins cannot change without a refresh in between.
+        # A one-tuple so "not built yet" and "nothing pinned" (None) differ.
+        self._bias_map_cache: tuple[IndexGrid | None] | None = None
 
     def _build_tools_bar(self) -> ToolsPanel:
         """The drawing-tools rail down the canvas's right edge.
@@ -473,11 +480,12 @@ class PixelEditMixin(_Host):
     def _render_preview(self, grid) -> None:
         """Show a working grid on the canvas without committing it (live preview).
 
-        A tilemap goes through the **renderer's own** colour-table chooser
+        A tilemap goes through the **renderer's own** color-table chooser
         (:meth:`~...rendering.RenderingMixin._tilemap_grid_image`) rather than a
         copy of it, so the stroke under the cursor is drawn exactly the way the
-        committed result will be. A pixel document keeps the view's Palette Row, which
-        is what its finished render uses too.
+        committed result will be. A pixel document goes through the float's
+        (:meth:`_region_image`), under the view's Palette Row and Transparent 0
+        as its finished render is, so index 0 does not turn opaque under a stroke.
         """
         assert self._doc is not None
         if self._doc.is_tilemap:
@@ -488,9 +496,7 @@ class PixelEditMixin(_Host):
             # content for as long as a stroke or a float is up.
             self._canvas.set_image(self._tilemap_grid_image(grid, self._grid_hidden()))
             return
-        self._canvas.set_image(
-            render_bridge.render(grid, self._doc.palette, self._palette_base())
-        )
+        self._canvas.set_image(self._window_region_image(grid, 0, 0))
 
     def _commit_grid(
         self, grid, base_grid, text: str, *, no_op_step: bool = True
@@ -1622,11 +1628,13 @@ class PixelEditMixin(_Host):
 
         Image-only (no tile payload — a pixel rectangle is not tile-aligned), so
         another app receives a normal picture and a paste back re-fits it to this
-        view's colours; for a same-view copy the colors match exactly, so the
-        round-trip is lossless.
+        view's colors; for a same-view copy the colors match exactly, so the
+        round-trip is lossless. Under Transparent 0 index 0 leaves clear, as it
+        is drawn, and a clear pixel is what the paste matches back onto index 0
+        (:meth:`_pixel_import_target`).
         """
         assert self._doc is not None
-        clipboard.put(None, self._region_image(region, transparent_zero=False))
+        clipboard.put(None, self._region_image(region))
 
     def _fit_pixel_region(self, argb):  # noqa: ANN001, ANN202 — a grid and its fit
         """An ARGB image as a region grid fitted to this view, with its report.
@@ -1639,18 +1647,21 @@ class PixelEditMixin(_Host):
         return importer.quantize_grid(argb, self._pixel_import_target())
 
     def _pixel_import_target(self) -> importer.ImportTarget:
-        """The colours an incoming pixel region is fitted to.
+        """The colors an incoming pixel region is fitted to.
 
         The view's own palette row
         (:meth:`~...selection.SelectionMixin._import_target`) everywhere but a map
         whose cells carry palette rows. There the picture is composed in
         **absolute** indices spanning every row, so fitting a paste into one row
-        would quantize each colour off that row onto the nearest one on it — a copy
+        would quantize each color off that row onto the nearest one on it — a copy
         of the map's own pixels would come back a different picture. The candidate
         set is the whole palette instead, which is the set the picture was drawn
         from; which row a pasted pixel ends up on is settled when it lands, where
         the index is reduced into the destination cell's row
         (:meth:`_bank_tiles_from`).
+
+        Under Transparent 0 every row's index 0 is clear among them, as the
+        single row is in the view's own target, so only a clear pixel reaches one.
         """
         assert self._doc is not None
         target = self._import_target()
@@ -1659,10 +1670,12 @@ class PixelEditMixin(_Host):
         # At least one row's worth, so a palette shorter than the format's index
         # space still yields candidates (the missing entries render as the sentinel,
         # exactly as the palette row does).
-        count = min(256, max(len(self._doc.palette), self._index_space()))
-        return replace(
-            target, colors=tuple(self._doc.palette.color(i) for i in range(count))
-        )
+        space = self._index_space()
+        count = min(256, max(len(self._doc.palette), space))
+        colors = [self._doc.palette.color(i) for i in range(count)]
+        if self._doc.view.transparent_zero:
+            colors = clear_zeros(colors, space)
+        return replace(target, colors=tuple(colors))
 
     def _pixel_key(self, key, shift: bool, ctrl: bool) -> bool:
         """Pixel-mode bare-key shortcuts routed from the nav event filter.
@@ -1768,14 +1781,11 @@ class PixelEditMixin(_Host):
         # Rendered exactly as the base under it was, index 0 included: a float is
         # the picture's own pixels lifted off it, and the moment the two disagree
         # about a colour the selection appears to change colour by being picked up.
-        image = self._region_image(
-            self._float_grid,
-            transparent_zero=self._doc.is_tilemap and self._transparent_zero,
-        )
+        image = self._window_region_image(self._float_grid, fx, fy)
         self._canvas.set_float(image, fx, fy)
 
-    def _region_image(self, grid, *, transparent_zero: bool):
-        """A piece of the composed window, under the colour rule it was drawn with.
+    def _region_image(self, grid):
+        """A piece of the composed window, under the color rule it was drawn with.
 
         A float and a pixel copy are both cut out of the picture on screen, so both
         resolve back through the table that picture was rendered with
@@ -1786,17 +1796,95 @@ class PixelEditMixin(_Host):
         renders the region however many rows further on the spin happens to sit,
         which on such a map is a row to *assign* rather than one to draw through.
 
-        ``transparent_zero`` is the caller's, because the two want opposite things
-        from the console's blank-index rule. The **float** wants it on wherever the
-        base has it, or the pixels it hides would come back opaque under a
-        selection that is only hovering. The **clipboard** wants it off: a copy
-        leaves as a picture to be matched back against this palette
-        (:meth:`_fit_pixel_region`), and a transparent pixel has no colour to
-        match on.
+        Both take the view's Transparent 0 with it. The **float** has to, or the
+        pixels the base hides would come back opaque under a selection that is
+        only hovering; the **clipboard** has to, because a paste under Transparent
+        0 matches only a clear pixel onto index 0 (:meth:`_fit_pixel_region`), so
+        an opaque index 0 would come back as some other color.
         """
         assert self._doc is not None
         return self._paint_grid(
             grid,
             pinned=self._folds_palette_rows(),
-            transparent_zero=transparent_zero,
+            transparent_zero=self._doc.view.transparent_zero,
         )
+
+    def _window_region_image(self, grid, x: int, y: int):  # noqa: ANN001, ANN202 — a grid and its QImage
+        """``grid`` drawn as if it sat at ``(x, y)`` in the window.
+
+        What the stroke preview and a pixel float are drawn with, instead of
+        :meth:`_region_image`: both are **stored** indices (the grid a commit
+        writes), while the canvas under them was drawn with each pinned palette
+        region's row folded in (:meth:`~...rendering.RenderingMixin._window_biases`).
+        A pin belongs to a pixel position, so a pixel's row is decided by where
+        it sits in the window, and that is what the bias map cut at ``(x, y)``
+        adds back. With nothing pinned, and on a map, which folds its rows
+        upstream, this is :meth:`_region_image`.
+        """
+        biases = self._window_bias_map() if isinstance(grid, IndexGrid) else None
+        if biases is None:
+            return self._region_image(grid)
+        return self._paint_with_biases(
+            grid,
+            self._bias_crop(biases, x, y, grid.width, grid.height),
+            self._doc.view.transparent_zero,
+        )
+
+    def _paint_with_biases(self, grid, biases, transparent_zero: bool):  # noqa: ANN001, ANN202 — two IndexGrids and a QImage
+        """``grid`` with a same-shaped bias map added, through the pinned table.
+
+        No saturation: rows are capped so ``row * space + index <= 255``
+        (:meth:`~...palette_regions.PaletteRegionsMixin._drawn_palette_row`),
+        and a sum past it raises here rather than drawing a wrong color.
+        """
+        shifted = IndexGrid(
+            grid.width, grid.height, bytes(map(operator.add, grid.data, biases.data))
+        )
+        return self._paint_grid(shifted, pinned=True, transparent_zero=transparent_zero)
+
+    def _bias_crop(self, biases, x: int, y: int, w: int, h: int):  # noqa: ANN001, ANN202 — IndexGrids
+        """The ``w × h`` piece of the bias map at ``(x, y)``.
+
+        Pixels off the window take the view row's shift, the one an unpinned
+        slot gets: they are not drawn, but the sum must still be a real index.
+        """
+        if (x, y, w, h) == (0, 0, biases.width, biases.height):
+            return biases
+        out = self._view_row_biases(w, h)
+        draw.copy_rect(out, 0, 0, biases, x, y, w, h)
+        return out
+
+    def _view_row_biases(self, w: int, h: int) -> IndexGrid:
+        """A ``w × h`` bias map at the view row's shift, an unpinned slot's."""
+        assert self._doc is not None
+        fill = self._doc.view.palette_row * self._index_space()
+        return IndexGrid(w, h, bytes([fill]) * (w * h))
+
+    def _window_bias_map(self):  # noqa: ANN202 — an IndexGrid or None
+        """Each window pixel's palette-row shift, or None when nothing is pinned.
+
+        :meth:`~...rendering.RenderingMixin._window_biases` spread over the
+        pixels: one tile per slot, filled with that slot's shift and composed
+        through the layout :meth:`_window_grid` uses, so the map lines up with
+        the window grid pixel for pixel, blocks and 2D included. Composed for
+        the whole window, where the grid stops at the last tile the data
+        fills: a crop from the top-left is what the shorter grid needs.
+
+        Cached until the next refresh (:attr:`_bias_map_cache`). None on a map
+        (rows fold in upstream), a sprite object and a direct-color view.
+        """
+        if self._bias_map_cache is None:
+            self._bias_map_cache = (self._build_window_bias_map(),)
+        return self._bias_map_cache[0]
+
+    def _build_window_bias_map(self):  # noqa: ANN202 — an IndexGrid or None
+        doc = self._doc
+        if doc is None or doc.is_tilemap or doc.is_sprite or self._is_direct_color():
+            return None
+        cols, rows = self._columns.value(), self._view_rows()
+        biases = self._window_biases(cols, rows)
+        if biases is None:
+            return None
+        tw, th = doc.tile_width, doc.tile_height
+        tiles = [IndexGrid(tw, th, bytes([bias]) * (tw * th)) for bias in biases]
+        return pipeline.compose_tiles(tiles, self._view_layout(), rows)

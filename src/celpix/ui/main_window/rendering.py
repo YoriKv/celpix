@@ -33,7 +33,6 @@ from typing import TYPE_CHECKING, TypeVar
 
 from celpix.core import ceil_div
 from celpix.core.arrangement import BlockLayout, tile_first_pixel
-from celpix.core.document import ViewOptions
 from celpix.core.errors import PipelineError
 from celpix.core.palette import Palette
 from celpix.core.tilemap import Cell
@@ -246,42 +245,40 @@ class RenderingMixin(_Host):
             return max((w for w in widths if w <= columns), default=widths[0])
         return min((w for w in widths if w >= columns), default=widths[-1])
 
-    def _apply_view_toggle(self, attr: str, on: bool) -> None:
+    def _apply_view_toggle(self, field: str, on: bool) -> None:
         """Land one of the entry's view switches (commands only - gestures push).
 
-        Show Rearranged Tiles, All Frames, Origin and Zero Clear are one shape: a bool
-        the window holds and the refresh writes into ``doc.view``. Setting the
-        field is the whole of applying one - every box that shows a toggle is
-        filled from the render cycle, so the refresh below is also what re-ticks
-        it. With nothing open there is no cycle to do that, and the rearrange
-        actions are the only ones that show outside a document.
+        Show Rearranged Tiles, All Frames, Origin and Transparent 0 are one
+        shape: a bool on ``doc.view`` that the project file keeps per entry.
+        Writing the field is the whole of applying one - every box that shows a
+        toggle is filled from the render cycle, so the refresh below is also
+        what re-checks it. Every control that reaches this is disabled or hidden
+        with nothing open, so there is always a document to write to.
         """
-        setattr(self, attr, on)
-        if self._doc is None:
-            self._sync_rearrange_actions()
-            return
+        assert self._doc is not None
+        self._doc.view = replace(self._doc.view, **{field: on})
         self._refresh_view()
 
-    def _push_view_toggle(self, attr: str, text: str, on: bool) -> None:
-        """Push one of the entry's view switches, or land it if there is no entry.
+    def _push_view_toggle(self, field: str, text: str, on: bool) -> None:
+        """Push one of the entry's view switches as an undo step.
 
         The gesture half of :meth:`_apply_view_toggle`, shared by every switch
         it lands (Show Rearranged Tiles, All Frames, Origin, Transparent 0), which
-        differ only in which field they drive and what the step is called. One
-        undo step each, because the project file keeps the setting. The guard
-        is the ordinary one: a box re-ticked to what it already shows is not a
-        gesture, and one moved by an undo apply is the apply.
+        differ only in which ``ViewOptions`` field they drive and what the step
+        is called. One undo step each, because the project file keeps the
+        setting. The guard is the ordinary one: a box re-checked to what it
+        already shows is not a gesture, and one moved by an undo apply is the
+        apply.
         """
-        if getattr(self, attr) == on or self._applying_undo:
+        if self._applying_undo:
             return
         entry = self._workspace.current
-        if self._doc is None or entry is None:
-            self._apply_view_toggle(attr, on)
+        assert self._doc is not None and entry is not None
+        before = getattr(self._doc.view, field)
+        if before == on:
             return
         self._push_command(
-            ViewToggleCommand(
-                self, entry, attr, text, before=getattr(self, attr), after=on
-            )
+            ViewToggleCommand(self, entry, field, text, before=before, after=on)
         )
 
     def _view_rows(self) -> int:
@@ -363,6 +360,7 @@ class RenderingMixin(_Host):
         biases: list[int] | None = None,
         *,
         plugin: str = "",
+        transparent_zero: bool = False,
     ):
         """Decode a pixel-byte buffer through the arrangement into a rendered image.
 
@@ -380,10 +378,15 @@ class RenderingMixin(_Host):
         view's bytes are the ones the regions address: the overlay renders a
         decompressed scratch buffer, whose positions are not offsets into the
         entry at all. Passing it also selects the render path - with biases the
-        row is already in the indices, so the colour table must not offset again.
+        row is already in the indices, so the color table must not offset again.
 
         ``plugin`` is the preset id the engine came from, which a codec failure
         names (:func:`~celpix.pipeline.render.decode_and_compose`).
+
+        ``transparent_zero`` is the caller's for the reason ``biases`` is: only
+        the live view is the entry's own picture. The decompression overlay is a
+        probe of candidate bytes and the font alphabet's sheet a reference of
+        every glyph, and both stay opaque, so no pixel of either is hidden.
         """
         assert self._doc is not None
         grid, filled = pipeline.decode_and_compose(
@@ -396,7 +399,12 @@ class RenderingMixin(_Host):
             biases,
             plugin=plugin,
         )
-        return self._paint_grid(grid, pinned=biases is not None), filled
+        return (
+            self._paint_grid(
+                grid, pinned=biases is not None, transparent_zero=transparent_zero
+            ),
+            filled,
+        )
 
     def _window_palette_rows(self, cols: int, rows: int) -> list[int | None] | None:
         """The **pinned** row of each visible slot, ``None`` where none is pinned.
@@ -998,7 +1006,14 @@ class RenderingMixin(_Host):
         tiles = self._decode_run(self._offset, window_tiles, report=False) or []
         biases = self._window_biases(layout.columns, rows)
         grid = pipeline.compose_tiles(tiles, layout, rows, biases)
-        return self._paint_grid(grid, pinned=biases is not None), len(tiles)
+        return (
+            self._paint_grid(
+                grid,
+                pinned=biases is not None,
+                transparent_zero=self._doc.view.transparent_zero,
+            ),
+            len(tiles),
+        )
 
     def _render_window(self, layout: BlockLayout, cols: int, rows: int):
         """The window's picture by whichever route the document takes.
@@ -1039,6 +1054,7 @@ class RenderingMixin(_Host):
                     max_rows=rows,
                     biases=self._window_biases(cols, rows),
                     plugin=preset.id,
+                    transparent_zero=view.transparent_zero,
                 )
                 # The window arrives padded to whole tiles, which the 1D count
                 # shrugs off and the 2D one does not: padding a short last
@@ -1051,7 +1067,10 @@ class RenderingMixin(_Host):
         result = self._quiet_render(render)
         if result is None:
             blank = pipeline.compose_tiles([], layout, rows)
-            return self._paint_grid(blank, pinned=False), 0, None
+            image = self._paint_grid(
+                blank, pinned=False, transparent_zero=view.transparent_zero
+            )
+            return image, 0, None
         return result
 
     def _quiet_render(self, render: Callable[[], _T]) -> _T | None:
@@ -1156,7 +1175,16 @@ class RenderingMixin(_Host):
         self._offset = self._doc.clamp_tile_offset(recorded, cols, rows, self._nudge)
         self._held_offset = recorded if recorded != self._offset else None
         self._clamp_palette_row(self._doc.palette)
-        self._doc.view = ViewOptions(
+        # A replace rather than a fresh ViewOptions: the entry's own answers
+        # that no widget holds (Show Rearranged Tiles, All Frames, the frame
+        # box, Origin, Transparent 0, the tile rearrangement, the pinned palette
+        # regions) are written to doc.view directly by their gestures and undo
+        # (:meth:`_apply_view_toggle`, ``_apply_frame``,
+        # ``_set_tile_rearrangement``, ``_set_palette_regions``), so they carry
+        # through as they stand, and everything named here comes off the widgets
+        # and the window's app-wide preferences.
+        self._doc.view = replace(
+            self._doc.view,
             columns=cols,
             # The *setting*, not the height above: under View ▸ Entire File the
             # two differ, and it is the setting a project stores and an entry
@@ -1171,9 +1199,6 @@ class RenderingMixin(_Host):
             block_order=self._block_order.currentData(),
             two_dimensional=self._two_d.isChecked(),
             bitmap_width=self._bitmap_width.value(),
-            tile_rearrangement=self._tile_rearrangement,
-            show_rearranged=self._show_rearranged,
-            palette_regions=self._palette_regions,
             show_palette_regions=self._show_palette_regions,
             # Like the toggle above it: a local preference the model reads here
             # rather than a per-entry choice, so the render and the export take
@@ -1184,18 +1209,6 @@ class RenderingMixin(_Host):
             # not a value one refresh behind it. 0 on everything unpaged, which is
             # what keeps the field out of an ordinary project file.
             pages_across=self._pages_across(),
-            # Meaningless on everything but a sprite map, and stored anyway: the
-            # window keeps one answer per entry and the box that sets it is
-            # hidden where it does not apply, so there is nothing here to gate.
-            show_all_frames=self._show_all_frames,
-            # The frame box and the origin mark beside it, on the same rule.
-            frame=self._frame,
-            show_origin=self._show_origin,
-            # Only the tilemap render reads it (:meth:`_tilemap_grid_image`), and the
-            # box that sets it is hidden everywhere else — stored for every entry
-            # all the same, on the same rule as the frame count above: the window
-            # keeps one answer per entry rather than a second place to gate it.
-            transparent_zero=self._transparent_zero,
         )
         # Straight after the view is written and before anything composes from
         # it: on a **font sheet** Cols and the Pattern are what say how big one
@@ -1217,6 +1230,8 @@ class RenderingMixin(_Host):
         layout = BlockLayout(
             cols, view.block_columns, view.block_rows, view.block_order
         )
+        # Everything the pins are resolved from has just been settled above.
+        self._bias_map_cache = None
         image, filled, composed = self._render_window(layout, cols, rows)
         tw, th = self._pixel_tile_size()
         self._canvas.set_tile_size(tw, th)
@@ -1316,7 +1331,7 @@ class RenderingMixin(_Host):
         self._sync_subsprites()
         self._text_action.setEnabled(self._text_available())
         self._sync_text()
-        # The third of the tool windows, and the tick that declares one. The
+        # The third of the tool windows, and the checkbox that declares one. The
         # window shows the font a fontmap draws through, so it follows the entry
         # for the reason the other two do.
         self._sync_use_as_font()
@@ -1329,6 +1344,8 @@ class RenderingMixin(_Host):
         # Palette Row likewise, and for a reason the capability table cannot hold: it
         # is the cell *format* that decides, not the content kind.
         self._sync_palette_row()
+        # And the box beside it, grayed on the same direct-color test.
+        self._sync_transparent_zero()
         # The clipboard and transform actions read the *document* as well as the
         # selection - whether its cells are editable, and which transforms its
         # format has a bit for - and both of those move without the selection

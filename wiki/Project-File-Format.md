@@ -30,7 +30,7 @@ Specification of the `.celpix` project file. Schema version **9**.
   - [5.12 `view`](#512-view)
   - [5.13 `palette`](#513-palette)
   - [5.14 Tilemap keys](#514-tilemap-keys)
-- [6. Load behaviour](#6-load-behaviour)
+- [6. Load behavior](#6-load-behavior)
 - [7. Clipboard form](#7-clipboard-form)
 - [8. Example](#8-example)
 
@@ -100,12 +100,12 @@ Keys that name another entry: `current`, `parent_index`,
 | Value | 0-based index into `entries` |
 | Counting | Counts **every** record in `entries`, including records that fail to parse |
 | `-1` | Written for a reference to an entry that is no longer open |
-| Out of range | Treated as no reference (per-key behaviour in the sections below) |
+| Out of range | Treated as no reference (per-key behavior in the sections below) |
 | Reordering `entries` | Changes the meaning of every reference past the moved record |
 
 ### 2.5 Plugin and preset ids
 
-| Case | Load behaviour |
+| Case | Load behavior |
 |---|---|
 | Renamed id | Translated to the current id through the built-in alias table; the next save writes the current id |
 | Unknown id, byte stage (`container_id`, `reshape_id`, `compression_id`) | Kept verbatim. Stage runs as pass-through; entry is view-only; user is notified |
@@ -439,7 +439,7 @@ Written on every entry except a `palette` entry never opened as a sheet.
 | `frame_align_x` | string | `"fit"` | omitted when `"fit"` | Sprite map: where the origin sits across the frame box. `"fit"` \| `"left"` \| `"center"` \| `"right"`. Unknown reads as `"fit"` |
 | `frame_align_y` | string | `"fit"` | omitted when `"fit"` | Sprite map: where the origin sits down the frame box. `"fit"` \| `"top"` \| `"center"` \| `"bottom"`. Unknown reads as `"fit"` |
 | `show_origin` | bool | `false` | only when `true` | Sprite map: draw the axis lines through the origin in every frame |
-| `transparent_zero` | bool | `false` | only when `true` | Tilemap: draw color index 0 as transparent |
+| `transparent_zero` | bool | `false` | only when `true` | Indexed entries: draw color index 0 of every palette row as transparent. Ignored by a direct-color pixel format |
 | `tile_rearrangement` | array of `[virtual, actual]` | `[]` | omitted when empty | Tile permutation. Non-negative ints; identity pairs dropped |
 | `tile_orientations` | array of `[tile, flags]` | `[]` | omitted when empty | Per-tile orientation. `flags` 1–7: bit 0 mirror H, bit 1 mirror V, bit 2 transpose (applied after the mirrors) |
 | `show_rearranged` | bool | `true` | when a rearrangement or orientation exists | Apply the rearrangement |
@@ -492,7 +492,7 @@ Written only when `content_kind` is `"tilemap"`. Read on any `file`/`slice` reco
 - Valid source: a `pixels` entry, or a `tilemap` entry whose own chain of `tile_source` bindings does not loop back. Never a `bookmark`, never itself.
 - Unresolvable `entry_index`: the tilemap opens unbound.
 
-## 6. Load behaviour
+## 6. Load behavior
 
 | Condition | Result |
 |---|---|

@@ -3842,6 +3842,34 @@ def test_a_float_lands_on_the_colours_it_shows_not_the_offsets_it_holds(
     assert landed.get(0, 0) == 48 + 2  # row 3's own grey, not its offset 5
 
 
+def test_a_paste_under_transparent_zero_keeps_holes_on_any_row(qtbot, tmp_path) -> None:
+    """The paste is fitted to the whole palette, so a clear pixel composes at
+    index 0 of row 0, and the row comes off by colour when it lands. Under
+    Transparent 0 that has to take a hole to the destination row's hole, and an
+    opaque colour equal to the one stored there to some other entry."""
+    from PySide6.QtGui import QGuiApplication, QImage
+
+    from celpix.core.tilemap import Cell
+
+    window, _ = _painting_tilemap(
+        qtbot, tmp_path, [Cell(index=i + 1, palette_row=3) for i in range(8)]
+    )
+    window._doc.palette.colors[:] = [0xFF000000 | i * 0x030201 for i in range(64)]
+    window._transparent_zero_box.setChecked(True)
+
+    image = QImage(2, 1, QImage.Format.Format_ARGB32)
+    image.setPixel(0, 0, 0x00000000)
+    image.setPixel(1, 0, window._doc.palette.color(48))  # row 3's own index 0
+    QGuiApplication.clipboard().setImage(image)
+    window._pixel_paste()
+    window._float_pos = (0, 0)  # over a cell drawing through row 3
+    window._commit_float()
+
+    landed = window._window_grid()
+    assert landed.get(0, 0) == 48
+    assert landed.get(1, 0) // 16 == 3 and landed.get(1, 0) != 48
+
+
 def test_import_png_on_a_map_pastes_pixels_through_its_cells(
     qtbot, tmp_path, monkeypatch
 ) -> None:

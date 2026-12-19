@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.2.29 - unreleased
+
+- Transparent 0 is now a shared setting on the top toolbar, transparent shows as a checkerboard
+- Pasted and imported images correctly match transparency when transparent 0 is on
+- PNG export with Transparent 0 keeps color 0's RGB with zero alpha
+- A few more fixes related to palette row and copy/paste/import
+
 ## v1.2.28 - 2026-12-12
 
 - Copying tilemap cells also puts their pixels into the system clipboard

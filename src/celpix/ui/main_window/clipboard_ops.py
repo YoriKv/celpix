@@ -141,15 +141,19 @@ class ClipboardOpsMixin(_Host):
         view copies a 2×2 tile block as a 16×16 square rather than as a strip of
         four tiles. A **rectangle** is already in screen order, so it composes
         plainly at its own width - re-applying the block layout would scramble it.
-        Colors are the canvas's - no forced index-0 transparency, so a copy that
-        goes out to an image editor and comes back matches its own palette
-        exactly.
+        Colors are the canvas's, through its one table chooser
+        (:meth:`~...rendering.RenderingMixin._paint_grid`), Transparent 0
+        included: a copy that goes out to an image editor and comes back matches
+        its own palette exactly, and under Transparent 0 the paste matches only a
+        clear pixel onto index 0 (:meth:`~...selection.SelectionMixin.
+        _import_target`), so index 0 has to leave clear.
 
         ``biases`` carries pinned palette regions, one per tile in ``tiles``, so a
-        copy of a pinned region leaves in the colours it was shown in. It applies
+        copy of a pinned region leaves in the colors it was shown in. It applies
         only to this rendered *image*: the lossless payload beside it on the
         clipboard keeps the tiles' real indices, because that is what a paste back
-        into celPix has to reproduce.
+        into celPix has to reproduce. Shifted, the row is in the indices, so the
+        table is the pinned one and does not offset again.
         """
         assert self._doc is not None
         if biases:
@@ -169,7 +173,9 @@ class ClipboardOpsMixin(_Host):
         )
         rows = 1 + max(layout.slot_to_pos(slot)[1] for slot in range(len(tiles)))
         grid = compose_window(tiles, columns, 0, rows, layout)
-        return render_bridge.render(grid, self._doc.palette, self._palette_base())
+        return self._paint_grid(
+            grid, pinned=bool(biases), transparent_zero=self._doc.view.transparent_zero
+        )
 
     def _blank_selection(self, text: str) -> int:
         """Blank every selected tile as one edit; returns how many were written.

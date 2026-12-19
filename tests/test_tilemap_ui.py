@@ -238,7 +238,7 @@ def test_transparent_zero_clears_a_blank_cell_on_every_palette_row(
         mode=TileMode.ENTRY, entry=window._workspace.entries[0]
     )
     window._reload_tilemap(entry)
-    assert not window._transparent_zero_box.isHidden()
+    assert window._transparent_zero_box.isEnabled()
     steps = window._undo_stack.count()
 
     # Off: the blank tile is drawn as whatever colour sits at its row's index 0.
@@ -263,17 +263,31 @@ def test_transparent_zero_clears_a_blank_cell_on_every_palette_row(
     # project file keeps it.
     assert window._undo_stack.count() == steps + 1
     window._undo_stack.undo()
-    assert not window._transparent_zero and not window._transparent_zero_box.isChecked()
+    assert (
+        not window._doc.view.transparent_zero
+        and not window._transparent_zero_box.isChecked()
+    )
     assert window._canvas._image.pixel(16, 0) >> 24 == 0xFF
     window._undo_stack.redo()
-    assert window._transparent_zero
+    assert window._doc.view.transparent_zero
 
     # And it belongs to the entry, not the window: the bank has no answer of its
     # own, so switching to it must not carry this one along.
-    window._activate_entry(window._workspace.entries[0])
-    assert not window._transparent_zero
+    bank = window._workspace.entries[0]
+    window._activate_entry(bank)
+    assert not window._doc.view.transparent_zero
     window._activate_entry(entry)
-    assert window._transparent_zero and window._transparent_zero_box.isChecked()
+    assert (
+        window._doc.view.transparent_zero and window._transparent_zero_box.isChecked()
+    )
+
+    # An undo made from the bank goes back to the map and lands there.
+    window._activate_entry(bank)
+    window._undo_stack.undo()
+    assert window._workspace.current is entry
+    assert not window._doc.view.transparent_zero
+    assert not window._transparent_zero_box.isChecked()
+    assert not bank.doc.view.transparent_zero
 
 
 def test_navigation_keys_do_nothing_on_a_tilemap(qtbot, tmp_path) -> None:

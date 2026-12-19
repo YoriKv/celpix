@@ -50,7 +50,15 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from enum import Enum
 
 from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap, QRegion
+from PySide6.QtGui import (
+    QBrush,
+    QColor,
+    QImage,
+    QPainter,
+    QPen,
+    QPixmap,
+    QRegion,
+)
 from PySide6.QtWidgets import QWidget
 
 from celpix.core.arrangement import BlockLayout
@@ -68,6 +76,33 @@ from celpix.ui.widgets import paint_selection_outline
 # paints it around the canvas; the canvas itself paints it over any past-end tiles
 # in a partial last row, so the two meet seamlessly.
 CANVAS_BACKGROUND = QColor(0x80, 0x80, 0x80)
+
+# What shows through a clear pixel (Transparent 0, or alpha in a direct-color
+# view): a checkerboard laid under the image only, never under past-end slots, so
+# "see-through" and "nothing here" stay two different looks. Two light grays,
+# both off CANVAS_BACKGROUND so a clear pixel never reads as the surround. The
+# square is in the *picture's* pixels — half an 8x8 tile — so it scales with the
+# zoom and lines up with the tile grid instead of drifting across it.
+CLEAR_LIGHT = QColor(0xB0, 0xB0, 0xB0)
+CLEAR_DARK = QColor(0x98, 0x98, 0x98)
+CLEAR_SQUARE = 4
+_clear_brush: QBrush | None = None
+
+
+def clear_brush() -> QBrush:
+    """The checkerboard a clear pixel shows, built on first use: a texture
+    needs the graphics stack up, so it cannot be built at import."""
+    global _clear_brush
+    if _clear_brush is None:
+        side = CLEAR_SQUARE * 2
+        texture = QImage(side, side, QImage.Format.Format_RGB32)
+        texture.fill(CLEAR_LIGHT)
+        painter = QPainter(texture)
+        painter.fillRect(CLEAR_SQUARE, 0, CLEAR_SQUARE, CLEAR_SQUARE, CLEAR_DARK)
+        painter.fillRect(0, CLEAR_SQUARE, CLEAR_SQUARE, CLEAR_SQUARE, CLEAR_DARK)
+        painter.end()
+        _clear_brush = QBrush(texture)
+    return _clear_brush
 
 
 class GridStyle(Enum):
@@ -1619,12 +1654,9 @@ class Canvas(PanZoomSurface, QWidget):
         # Nearest-neighbour: pixels must stay crisp when magnified.
         painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
         zx, zy = self._zoom_x, self._zoom_y
-        # Laid down under everything, so a transparent pixel has something
-        # defined behind it rather than whatever the widget was last painted
-        # with. The image is opaque unless Transparent 0 is on, and then the
-        # backdrop showing through *is* the point — the same neutral colour a
-        # past-end slot gets, which is already this canvas's way of saying
-        # nothing is here.
+        # Laid down under everything, so the canvas never shows whatever the
+        # widget was last painted with. Past-end slots keep this plain gray;
+        # the picture's own rect gets the checkerboard just below.
         painter.fillRect(exposed, CANVAS_BACKGROUND)
         # Past-end slots in a partial last row are backing, not data: clip them
         # out of everything drawn below so nothing (not even a grid line)
@@ -1644,6 +1676,12 @@ class Canvas(PanZoomSurface, QWidget):
             painter.setClipRegion(QRegion(whole).subtracted(background))
             painter.resetTransform()
         painter.scale(zx, zy)
+        # Under the image and inside the past-end clip, in the picture's own
+        # pixels, so the brush's texture scales with the zoom as the art does.
+        # Only a clear pixel lets it through (:func:`clear_brush`).
+        painter.fillRect(
+            QRect(0, 0, self._image.width(), self._image.height()), clear_brush()
+        )
         painter.drawImage(0, 0, self._image)
 
         painter.resetTransform()

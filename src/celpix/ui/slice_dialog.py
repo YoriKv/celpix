@@ -47,14 +47,14 @@ room (``docs/design/slices-and-parents.md`` §5).
 **Match parent size** hands the Length to the parent: the slice runs from its
 offset to the end of whatever it was cut from, and follows it when that is
 resized (:attr:`~celpix.project.workspace.Entry.match_parent`). Length is greyed
-while it is ticked and shows what the parent measures now, tracking the offset,
-so the box always says what the slice will read; unticking gives back whatever
+while it is checked and shows what the parent measures now, tracking the offset,
+so the box always says what the slice will read; unchecking gives back whatever
 was typed there before.
 
 **Length is never blank**, because a slice without one has no slot to write back
 into. The dialog measures it instead wherever the codec can: when the Offset,
 the Compression or that codec's inputs change under a codec that marks its own
-end — or Match parent size is unticked onto a blank Length — the structure at
+end — or Match parent size is unchecked onto a blank Length — the structure at
 the offset is decoded to that end and Length takes its size. A codec with
 **no** end marker cannot say where its stream stops, so its Length is the
 user's, and **Next Valid** beside it grows the Length to the next point where
@@ -336,7 +336,7 @@ class SliceDialog(QDialog):
             "Length is then measured from the parent"
         )
         self._match_parent.setChecked(match_parent)
-        # What Length held before the box took it over, handed back on untick —
+        # What Length held before the box took it over, handed back on uncheck —
         # ``None`` while the typed value is the one showing.
         self._typed_length: str | None = None
 
@@ -654,7 +654,7 @@ class SliceDialog(QDialog):
                 ):
                     # The walk just read this length whole, so it is neither
                     # checked again nor left under an earlier warning. Match
-                    # parent size cannot be ticked here: it disables the button.
+                    # parent size cannot be checked here: it disables the button.
                     self._set_length(n)
                     self._warning.hide()
                     if not self._measure_due:

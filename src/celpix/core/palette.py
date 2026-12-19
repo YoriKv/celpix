@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import colorsys
 import re
+from collections.abc import Sequence
 
 from celpix.core import ceil_div
 
@@ -111,6 +112,31 @@ def palette_row_count(colors: int, index_space: int) -> int:
     space = max(1, min(256, index_space))
     limit = 256 // space
     return limit if colors <= 0 else max(1, min(ceil_div(colors, space), limit))
+
+
+def clear_zeros(table: Sequence[int], stride: int) -> list[int]:
+    """``table`` with every palette row's index 0 made fully transparent.
+
+    The console's rule for a tile's blank pixels: index 0 of a BG palette row
+    paints nothing. Applied to the **color table** rather than to any grid, so
+    the indices stay the numbers the file holds. Only the alpha is cleared: the
+    entry keeps its stored RGB, so an exported PNG still names color 0 in its
+    palette and marks it transparent. Two kinds of reader share it: the render
+    (:mod:`celpix.ui.render_bridge`) and export, where it is what Transparent 0
+    draws, and an import's candidate colors, where a transparent entry is one
+    an opaque color cannot match (:class:`~celpix.core.quantize.ColorMatcher`
+    decides by alpha alone).
+
+    ``stride`` is the width of one palette row in colors (``2**bpp``), because
+    which entries mean "index 0" depends on whether the row is folded into the
+    indices: in a table that starts at one row's first entry and spans no more
+    than it, only entry 0 is one (a ``stride`` of 256 says so), and in a table
+    spanning several rows every ``stride``-th entry is.
+    """
+    out = list(table)
+    for at in range(0, len(out), max(1, stride)):
+        out[at] &= 0x00FFFFFF
+    return out
 
 
 # A 6- or 8-digit hex run, optionally ``#``-prefixed, not embedded in a longer

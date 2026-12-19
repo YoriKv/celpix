@@ -409,8 +409,8 @@ def font_alphabet_for(
 ) -> FontAlphabet | None:
     """The lookup ``entry``'s codes read through — the font's, whole.
 
-    Read only from a sheet that says it is a font (**Use as Font**); unticking
-    keeps the table, so reading it anyway would leave the tick meaning nothing.
+    Read only from a sheet that says it is a font (**Use as Font**); unchecking
+    keeps the table, so reading it anyway would leave the checkbox meaning nothing.
     ``cell_bytes`` sets how wide an unmapped code prints, which is the stream's
     measure and not the font's.
     """

@@ -17,7 +17,7 @@ change the codec — overview.md §4):
   square (``docs/design/terminology.md``).
 
   There is **one place it is more than display**, and it is worth knowing about:
-  on an entry ticked *Use as Font*, the block is what a character code numbers.
+  on an entry checked *Use as Font*, the block is what a character code numbers.
   An 8×16 glyph is two tiles and this is the only thing that says which two, so a
   fontmap reads it as a claim about the sheet rather than as a preference
   (:meth:`BlockLayout.block_slots`, ``docs/design/fontmap-entry.md`` §4).

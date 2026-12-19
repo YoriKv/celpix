@@ -2804,6 +2804,32 @@ def test_export_png_is_indexed_and_round_trips_to_disk(qtbot, tmp_path, monkeypa
     assert (reloaded.width(), reloaded.height()) == (64, 8)
 
 
+def test_export_png_under_transparent_zero_keeps_color_0s_rgb(qtbot, tmp_path):
+    """Transparent 0 clears only the alpha: the file's ``PLTE`` still names
+    color 0 and ``tRNS`` marks it clear. Read from the chunks, because a
+    reader that premultiplies would hide an RGB the writer had zeroed.
+    """
+    import struct
+
+    from celpix.ui import export
+
+    window = MainWindow()
+    qtbot.addWidget(window)
+    window._load_pixel(str(_make_snes_file(tmp_path)))
+    window._doc.palette = window._doc.palette.with_color(0, 0xFF123456)
+    window._transparent_zero_box.setChecked(True)
+
+    out = tmp_path / "sheet.png"
+    export.save_png(export.document_image(window._doc, window._registry), str(out))
+    data, chunks, at = out.read_bytes(), {}, 8
+    while at < len(data):
+        (length,) = struct.unpack(">I", data[at : at + 4])
+        chunks[data[at + 4 : at + 8]] = data[at + 8 : at + 8 + length]
+        at += 12 + length
+    assert chunks[b"PLTE"][:3] == bytes([0x12, 0x34, 0x56])
+    assert chunks[b"tRNS"][0] == 0
+
+
 def test_export_project_writes_slices_and_skips_sliced_file(
     qtbot, tmp_path, monkeypatch
 ):

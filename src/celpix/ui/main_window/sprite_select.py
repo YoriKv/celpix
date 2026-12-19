@@ -472,7 +472,7 @@ class SpriteSelectMixin(_Host):
         (``sprite-map.md`` §10.1).
         """
         sheet = self._sprite_sheet()
-        if sheet is None or not self._show_origin:
+        if sheet is None or not self._doc.view.show_origin:
             self._canvas.set_origin_marks(None)
             return
         left, top, width, height = sheet.box

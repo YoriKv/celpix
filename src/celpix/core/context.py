@@ -326,7 +326,7 @@ KEY_PIXEL_ASPECT = "pixel.aspect"
 # A font's alphabet is deliberately **not** a context key. It is the user's own
 # project data on the pixels entry, gated by Use as Font
 # (``docs/design/fontmap-entry.md`` §4): a container stating one would be read
-# whatever that tick said, so the one control over whether a sheet's codes mean
+# whatever that checkbox said, so the one control over whether a sheet's codes mean
 # anything would stop deciding it.
 # One more well-known key lives in :mod:`celpix.core.notices` rather than here:
 # what a stage wants to *tell the user* without failing. It keeps company with

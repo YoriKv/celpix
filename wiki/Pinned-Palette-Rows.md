@@ -11,7 +11,7 @@ Start from the project you made in [Getting Started](Getting-Started).
 ## 1. Pin by hand
 
 `GFX14` has pipes, `?`-blocks and ground. In row 0, they all show in the
-background's colours.
+background's colors.
 
 ![GFX14](images/pins-gfx14.png)
 

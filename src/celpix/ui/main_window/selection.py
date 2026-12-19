@@ -46,6 +46,7 @@ from celpix.core.arrangement import (
 from celpix.core.capabilities import Capability, ContentKind
 from celpix.core.errors import PipelineError
 from celpix.core.index_grid import IndexGrid
+from celpix.core.palette import clear_zeros
 from celpix.core.tilemap import Cell
 from celpix.pipeline import importer, pipeline
 from celpix.project.workspace import (
@@ -1192,6 +1193,12 @@ class SelectionMixin(_Host):
         The candidate colors are the **active palette row** - exactly the
         entries a tile can reference here - so a pasted color lands on an index
         that renders as that color in the view the user is looking at.
+
+        Under **Transparent 0** they are the row as the canvas draws it, entry 0
+        clear (:func:`~celpix.core.palette.clear_zeros`). The matcher never puts
+        an opaque color on a clear entry, so index 0 is reached only by a clear
+        pixel, the one thing it shows - however exactly an opaque color equals
+        the color stored there (:class:`~celpix.core.quantize.ColorMatcher`).
         """
         assert self._doc is not None
         direct = self._is_direct_color()
@@ -1199,12 +1206,15 @@ class SelectionMixin(_Host):
         # The pixel's own range, not the row's: a 3bpp sheet in 16-colour rows can
         # store only the first 8 of them.
         values = self._pixel_values()
+        colors = (
+            [] if direct else [self._doc.palette.color(base + i) for i in range(values)]
+        )
+        if colors and self._doc.view.transparent_zero:
+            colors = clear_zeros(colors, 256)
         return importer.ImportTarget(
             tile_width=self._doc.tile_width,
             tile_height=self._doc.tile_height,
-            colors=()
-            if direct
-            else tuple(self._doc.palette.color(base + i) for i in range(values)),
+            colors=tuple(colors),
             direct_color=direct,
         )
 

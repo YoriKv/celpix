@@ -22,11 +22,11 @@ The layout is the entry's (:attr:`~celpix.core.document.ViewOptions.frame`) and
 the project file keeps it, so every control here is an undo step — the size
 spins and the alignment pickers through :class:`~celpix.ui.undo_commands.
 FrameCommand`, merging per control as the view axes merge per axis, and the
-Origin box through the toggle command the binding bar's boxes use. The window
-holds the live answer (``_frame``, ``_show_origin``), the refresh captures it
-into ``doc.view`` where the sheet geometry reads it, and the bar is refilled
-from that cycle, which is what lets an undo and an entry switch re-fill the
-controls without each knowing about them.
+Origin box through the toggle command the binding bar's boxes use. Both land
+on ``doc.view``, the one place the answer is kept and where the sheet geometry
+reads it, and the bar is refilled from the render that follows, which is what
+lets an undo and an entry switch re-fill the controls without each knowing
+about them.
 """
 
 from __future__ import annotations
@@ -57,13 +57,9 @@ _SIZE_WIDTH = 52  # four digits, the spins' range
 class FrameBarMixin(_Host):
     """The Frame bar — a slice of :class:`~celpix.ui.main_window.window.MainWindow`.
 
-    See the module docstring for what it owns and which attributes it reads that
-    others create (``_frame`` and ``_show_origin`` are the window's, set in its
-    constructor before the toolbar exists because the refresh captures them).
+    See the module docstring for what it owns.
     """
 
-    _frame: FrameLayout
-    _show_origin: bool
     _frame_toolbar: QToolBar
 
     def _build_frame_toolbar(self, bar: QToolBar) -> None:
@@ -135,7 +131,7 @@ class FrameBarMixin(_Host):
             "across every frame"
         )
         self._show_origin_box.toggled.connect(
-            lambda on: self._push_view_toggle("_show_origin", "show origin", on)
+            lambda on: self._push_view_toggle("show_origin", "show origin", on)
         )
         bar.addWidget(self._show_origin_box)
 
@@ -144,7 +140,7 @@ class FrameBarMixin(_Host):
         """Show the bar on a sprite map, holding the entry's layout.
 
         Signal-blocked, because this is a restore: the refresh that brought us
-        here has already put the entry's answer on the window, and letting a
+        here has already put the entry's answer on ``doc.view``, and letting a
         control re-emit would push it again as a step - or, on an entry switch,
         push the outgoing entry's answer onto the incoming one.
         """
@@ -153,7 +149,8 @@ class FrameBarMixin(_Host):
         self._frame_toolbar.setVisible(sprite)
         if not sprite:
             return
-        frame = self._frame
+        view = doc.view
+        frame = view.frame
         with signals_blocked(
             self._frame_align_x,
             self._frame_align_y,
@@ -169,36 +166,37 @@ class FrameBarMixin(_Host):
             )
             self._frame_width.setValue(frame.width)
             self._frame_height.setValue(frame.height)
-            self._show_origin_box.setChecked(self._show_origin)
+            self._show_origin_box.setChecked(view.show_origin)
 
     # -- gestures --------------------------------------------------------------
     def _on_frame_align_change(self, axis: str) -> None:
         combo = self._frame_align_x if axis == "x" else self._frame_align_y
-        self._push_frame(
-            f"align {axis}",
-            replace(self._frame, **{f"align_{axis}": combo.currentData()}),
-        )
+        self._push_frame(f"align {axis}", **{f"align_{axis}": combo.currentData()})
 
     def _on_frame_size_change(self, side: str) -> None:
         spin = self._frame_width if side == "width" else self._frame_height
-        self._push_frame(side, replace(self._frame, **{side: spin.value()}))
+        self._push_frame(side, **{side: spin.value()})
 
-    def _push_frame(self, control: str, after: FrameLayout) -> None:
+    def _push_frame(self, control: str, **change: object) -> None:
         """Push one move of the frame layout as the step named ``control``;
-        nothing when the layout already stands there or an undo is landing it."""
-        entry = self._workspace.current
-        if self._doc is None or entry is None or self._applying_undo:
+        nothing when the layout already stands there or an undo is landing it.
+        The bar shows only on a sprite map, so there is always an entry."""
+        if self._applying_undo:
             return
-        if after == self._frame:
+        entry = self._workspace.current
+        assert self._doc is not None and entry is not None
+        before = self._doc.view.frame
+        after = replace(before, **change)
+        if after == before:
             return
         self._push_command(
-            FrameCommand(self, entry, control, before=self._frame, after=after)
+            FrameCommand(self, entry, control, before=before, after=after)
         )
 
     def _apply_frame(self, state: FrameLayout) -> None:
         """Land one half of a :class:`FrameCommand` (commands only - gestures
-        push): the window's answer moves and the refresh captures it into the
-        view, re-cuts the sheet and refills the bar."""
-        self._frame = state
-        if self._doc is not None:
-            self._refresh_view()
+        push): the layout lands on the view, and the refresh re-cuts the sheet
+        and refills the bar."""
+        assert self._doc is not None  # the command reached its entry first
+        self._doc.view = replace(self._doc.view, frame=state)
+        self._refresh_view()

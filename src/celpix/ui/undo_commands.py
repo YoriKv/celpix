@@ -560,33 +560,34 @@ class PaletteViewFormatCommand(_CurrentEntryCommand):
 
 class ViewToggleCommand(_CurrentEntryCommand):
     """One of the entry's view switches — Show Rearranged, All Frames, Origin,
-    Zero Clear.
+    Transparent 0.
 
     Four boxes with one shape: a bool on ``ViewOptions`` that the project file
-    keeps per entry, changing what is laid out or how an index is coloured
-    without re-reading anything. ``attr`` is the window field each drives, which
-    is the whole of applying one; the refresh that follows re-syncs the box
-    itself, since every one of them is filled from the render cycle.
+    keeps per entry, changing what is laid out or how an index is colored
+    without re-reading anything. ``field`` names the ``ViewOptions`` field each
+    drives, and writing it on the reached entry's ``doc.view`` is the whole of
+    applying one; the refresh that follows re-syncs the box itself, since every
+    one of them is filled from the render cycle.
 
-    They stamp no revision, and they do not merge: a tick is a deliberate
-    answer, and two of them in a row are two answers rather than a run.
+    They stamp no revision, and they do not merge: checking a box is a
+    deliberate answer, and two of them in a row are two answers rather than a run.
     """
 
     def __init__(
         self,
         window: MainWindow,
         entry: Entry,
-        attr: str,
+        field: str,
         text: str,
         *,
         before: bool,
         after: bool,
     ) -> None:
         super().__init__(window, entry, text, before, after)
-        self._attr = attr
+        self._field = field
 
     def _apply(self, state: bool) -> None:
-        self._window._apply_view_toggle(self._attr, state)
+        self._window._apply_view_toggle(self._field, state)
 
 
 class PixelFilterCommand(_ProjectCommand):
@@ -599,8 +600,8 @@ class PixelFilterCommand(_ProjectCommand):
 
     Whole sets rather than a delta, on :class:`PaletteRegionsCommand`'s rule:
     the hidden ids are a handful, so a snapshot is cheap and cannot drift the
-    way replaying a sequence of ticks could. Unchecking the format **in force**
-    switches the view as well, which is its own `PixelConfigCommand` — the two
+    way replaying a sequence of checks could. Unchecking the format **in
+    force** switches the view as well, which is its own `PixelConfigCommand` — the two
     are pushed under a macro so one Ctrl+Z takes back the whole gesture.
     """
 
@@ -820,7 +821,7 @@ class TilemapBindingState:
     palette_preset_id: str = ""
     pending_palette: PaletteSource | None = None
     #: **Use as Font** rides along for one direction only: a cell format that
-    #: makes the entry a fontmap takes the tick off it, since a map cannot be the
+    #: makes the entry a fontmap takes the checkbox off it, since a map cannot be the
     #: font a map reads through (:attr:`~celpix.project.workspace.Entry.
     #: is_font_sheet`). Carried here so an undo puts back the declaration the
     #: switch cleared, in the same step that puts back the format.
@@ -1282,7 +1283,7 @@ class RenameEntryCommand(_InPlaceCommand):
         self._window._apply_entry_name(self._entry, state)
 
 
-#: A **font entry**'s whole alphabet: the tick, the origin, how far past the
+#: A **font entry**'s whole alphabet: the checkbox, the origin, how far past the
 #: sheet the table is listed either way, the positional run and the named codes
 #: (``docs/design/fontmap-entry.md`` §4). One state and not six commands because
 #: the editor settles several at once — a template moves the origin and the run

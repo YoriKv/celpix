@@ -209,7 +209,7 @@ class TextMixin(_Host):
                 Badge(
                     "no alphabet",
                     "Every code reads as hex: the font has no alphabet\n"
-                    "Tick Use as Font on the tile entry, then fill in\n"
+                    "Check Use as Font on the tile entry, then fill in\n"
                     "View > Font Alphabet",
                     warning=True,
                 ),

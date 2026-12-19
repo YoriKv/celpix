@@ -283,7 +283,7 @@ by `byte_order` and scaled to 8 bits a channel.
 | `bytes_per_entry` | int | from the layout | Must match the layout. Also the stride of a palette read window |
 | `bits_per_entry` | int | none | Instead of `bytes_per_entry`. 1, 2 or 4: `8 / n` entries a byte, from the low bits up. 8 or more: a multiple of 8 |
 | `byte_order` | string | `"little"` | `"little"` or `"big"`. Independent of `fields` |
-| `invert` | bool | `false` | Complement every field, alpha included, before scaling: greyscales that count darkness |
+| `invert` | bool | `false` | Complement every field, alpha included, before scaling: grayscales that count darkness |
 | `alpha_max` | int | all ones | The alpha value meaning opaque, 1 to all ones. Above it draws opaque. Needs an `a` field |
 
 | Letter | Field |
@@ -305,7 +305,7 @@ byte_order = "little"
 | `bgr555`, `bgr555-snes`, `bgr555-psx`, `bgr555-be` | `.bbb bbgg gggr rrrr`. SNES, GBC, GBA, PlayStation; the last big-endian |
 | `rgb555-split-be` | `rrrr gggg bbbb rgb.`, big-endian: each channel in two runs |
 | `rgba5551-be` | `rrrr rggg ggbb bbba`, big-endian: an N64 TLUT entry (RGBA16), alpha in bit 0 |
-| `ia16-be` | `vvvv vvvv aaaa aaaa`, big-endian: an N64 TLUT entry in IA16 mode, a byte of grey then a byte of alpha |
+| `ia16-be` | `vvvv vvvv aaaa aaaa`, big-endian: an N64 TLUT entry in IA16 mode, a byte of gray then a byte of alpha |
 | `rgb565`, `rgb565-be`; `grb333`, `grb333-be` | `rrrr rggg gggb bbbb`; `.... .ggg .rrr .bbb` |
 | `genesis-9bpp`, `bgr333`; `genesis-9bpp-le`, `bgr333-le` | `.... bbb. ggg. rrr.`, big-endian (Mega Drive CRAM); little-endian |
 | `pce-grb333` | `.... ...g ggrr rbbb`. PC Engine VCE |

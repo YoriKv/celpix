@@ -200,7 +200,7 @@ class SubspriteWindow(ToolWindow):
         """
         # Greyed rather than left live and inert: with Frames off a square is
         # several records and has no one frame to caption, so the box has nothing
-        # to turn on — and a tick that does nothing is worse than one that is
+        # to turn on — and a checkbox that does nothing is worse than one that is
         # visibly not this mode's.
         self._numbers.setEnabled(on)
         self._all_occurrences.setEnabled(not on)

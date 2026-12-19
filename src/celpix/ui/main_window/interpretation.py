@@ -34,6 +34,7 @@ from celpix.core.arrangement import (
     ARRANGEMENT_PRESETS,
 )
 from celpix.core.capabilities import Capability
+from celpix.core.document import ViewOptions
 from celpix.core.errors import PipelineError, Stage
 from celpix.pipeline import pipeline
 from celpix.pipeline.pathway import PathwayConfig
@@ -118,6 +119,18 @@ PALETTE_ROW_CELLS_TIP = (
 # And under a direct-colour format, where pixels are colours and no row is read.
 PALETTE_ROW_DIRECT_TIP = (
     "Palette row the tiles index into\n"
+    "Unused: this pixel format stores colors, not indices"
+)
+
+# The Transparent 0 box, and what it says under a direct-color format, which has
+# no index 0 to clear (see _sync_transparent_zero).
+TRANSPARENT_ZERO_TIP = (
+    "Draw color index 0 of every palette row as transparent,\n"
+    "as the console does for a tile's blank pixels\n"
+    "Off draws it as an ordinary color"
+)
+TRANSPARENT_ZERO_DIRECT_TIP = (
+    "Draw color index 0 as transparent\n"
     "Unused: this pixel format stores colors, not indices"
 )
 
@@ -540,6 +553,23 @@ class InterpretationMixin(_Host):
             PALETTE_ROW_TIP,
         )
 
+        # How these formats say "empty". Index 0 of a palette row is the
+        # console's transparent color, so a blank tile or cell is not special -
+        # it is a real tile whose pixels are all 0, and a map is full of them: a
+        # screen's backdrop is one such cell repeated over half of it, and a
+        # sprite sheet's tiles are shaped by their zeros. Drawn opaque that
+        # becomes a flat slab of whatever color sits at entry 0.
+        #
+        # Beside Palette Row because both say how an index is colored. A view
+        # toggle like Show Rearranged Tiles - nothing is re-read - but one undo
+        # step, since the project file keeps it (:meth:`_on_transparent_zero_change`).
+        # Grayed rather than hidden under a direct-color format, as Palette Row
+        # is, so the bar keeps its shape as the pixel format changes.
+        self._transparent_zero_box = QCheckBox("Transparent 0")
+        self._transparent_zero_box.setToolTip(TRANSPARENT_ZERO_TIP)
+        self._transparent_zero_box.toggled.connect(self._on_transparent_zero_change)
+        view.addWidget(self._transparent_zero_box)
+
         # Whether these tiles are *letters* — the declaration a fontmap bound to
         # this sheet reads its codes through (``docs/design/fontmap-entry.md``).
         #
@@ -560,7 +590,7 @@ class InterpretationMixin(_Host):
         self._use_as_font.setToolTip(
             "Treat these tiles as a font, so a bound fontmap reads\n"
             "its codes as text. Characters are set in View > Font Alphabet\n"
-            "Unticking deletes that alphabet"
+            "Unchecking deletes that alphabet"
         )
         self._use_as_font.toggled.connect(self._on_use_as_font_change)
         # The **action**, not the widget, is what :meth:`_sync_use_as_font` hides
@@ -687,6 +717,44 @@ class InterpretationMixin(_Host):
         # The default view is Linear (the first preset), so start with the block
         # controls locked until Custom is picked.
         self._apply_pattern_lock()
+
+    def _sync_transparent_zero(self) -> None:
+        """Hold the entry's backdrop choice on the box, grayed where it means nothing.
+
+        A direct-color format stores colors rather than indices, so there is no
+        index 0 to clear: the box is grayed there and says why, as Palette Row
+        is (:meth:`~...rendering.RenderingMixin._sync_palette_row`). The answer
+        it holds is kept all the same, so a switch back to an indexed format
+        finds it where it was.
+
+        With nothing open the box is grayed too, on the ``ViewOptions`` default:
+        the answer is an entry's, and there is no entry to give it to - the view
+        toolbar around it stays live for the next open, but the file that opens
+        brings its own answer.
+
+        Signal-blocked because this is a restore, and an echo would push the
+        entry just left onto this one.
+        """
+        doc = self._doc
+        direct = self._is_direct_color()
+        box = self._transparent_zero_box
+        box.setEnabled(doc is not None and not direct)
+        box.setToolTip(TRANSPARENT_ZERO_DIRECT_TIP if direct else TRANSPARENT_ZERO_TIP)
+        with signals_blocked(box):
+            box.setChecked(
+                (doc.view if doc is not None else ViewOptions()).transparent_zero
+            )
+
+    def _on_transparent_zero_change(self, on: bool) -> None:
+        """Redraw with index 0 clear, or as the color that sits there.
+
+        Nothing is re-read, because no index moves - only the color table the
+        render resolves them through changes, one entry of it per palette row
+        (:func:`~celpix.core.palette.clear_zeros`) - and it is one undo step,
+        because which pixels read as empty is the entry's answer and the project
+        file keeps it.
+        """
+        self._push_view_toggle("transparent_zero", "clear index 0", on)
 
     def _on_zoom_change(self, value: float) -> None:
         """The Zoom spin moved: remember it app-wide, then re-render.

@@ -927,7 +927,7 @@ def _entry_from_dict(raw: dict[str, object], base_dir: str) -> Entry:
             session=(_session_from(session) if isinstance(session, dict) else None),
             pending_view=_view_from(raw.get("view")),
             # Read as on every other kind, because the writer writes them on every
-            # kind: the swatch sheet is a pixel document, so a font tick or a
+            # kind: the swatch sheet is a pixel document, so a font checkbox or a
             # pinned row base set on it — or kept through a change of content
             # from a font file — is the entry's to keep.
             palette_row_base=_int(raw.get("palette_row_base"), None),

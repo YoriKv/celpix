@@ -41,11 +41,14 @@ same route (:class:`~celpix.ui.undo_commands.TilemapBindingState`,
 :meth:`~TilemapBarMixin._apply_tilemap_binding`). Each of those changes what the
 document *is*, so landing one drops it and reads the entry again.
 
-Some of the controls sit outside that. **All Frames** and **Transparent 0** say
-how much of an already-decoded document to show, which is the reading Show
-Rearranged Tiles gets: a view toggle and **no re-read**. They are still undo
-steps — the answer is the entry's and the project file keeps it, so it is part
-of how the sheet is set up rather than a glance at it.
+One control sits outside that. **All Frames** says how much of an
+already-decoded document to show, which is the reading Show Rearranged Tiles
+gets: a view toggle and **no re-read**. It is still an undo step — the answer
+is the entry's and the project file keeps it, so it is part of how the sheet is
+set up rather than a glance at it. **Transparent 0** is the same kind of toggle,
+and on the view toolbar beside Palette Row rather than here, because every
+indexed entry has an index 0 to clear
+(:meth:`~...interpretation.InterpretationMixin._sync_transparent_zero`).
 
 The Index unit combo sits on this bar, but what it and the base *count* — the
 nouns every number here is named with, and the re-count a change of unit makes —
@@ -265,26 +268,6 @@ class TilemapBarMixin(_Host):
         self._all_frames.toggled.connect(self._on_all_frames_change)
         row.addWidget(self._all_frames)
 
-        # How these formats say "empty". Index 0 of a BG palette row is the
-        # console's transparent colour, so a blank cell is not a special tile
-        # number - it names a real tile whose pixels are all 0, and the map is
-        # full of them: a screen's backdrop is one such cell repeated over half
-        # of it. Drawn opaque that becomes a flat slab of whatever colour sits at
-        # row 0, which is the single thing that makes a correctly bound map look
-        # wrong.
-        #
-        # A view toggle like All Frames - no re-read, but one undo step, since
-        # the project file keeps it. Not gated on the format, unlike the two
-        # beside it: it says how to *show* a colour every indexed format has, so
-        # there is no kind of tilemap it means nothing on.
-        self._transparent_zero_box = QCheckBox("Transparent 0")
-        self._transparent_zero_box.setToolTip(
-            "Draw palette index 0 as transparent, as the console does\n"
-            "Off draws it as an ordinary color"
-        )
-        self._transparent_zero_box.toggled.connect(self._on_transparent_zero_change)
-        row.addWidget(self._transparent_zero_box)
-
         row.addSpacing(12)
         # Reads the selected cell and writes it: the one gesture a tilemap has
         # that no pixel control stands in for. The same number the base shifts,
@@ -384,7 +367,6 @@ class TilemapBarMixin(_Host):
         self._sync_binding_jump(source)
         self._sync_size_pair()
         self._sync_all_frames()
-        self._sync_transparent_zero()
         self._sync_cell_index()
         self._sync_cell_row()
         self._sync_cell_props()
@@ -500,8 +482,8 @@ class TilemapBarMixin(_Host):
         rule, which is the one the whole bar is built on.
 
         Signal-blocked, because this is a restore: the entry switch that brought
-        us here has already put the value on the window, and letting the box
-        re-emit would push the outgoing entry's answer onto the incoming one.
+        us here has already put the entry's document on screen, and letting the
+        box re-emit would push the outgoing entry's answer onto the incoming one.
         """
         entry = self._workspace.current
         sprite = entry is not None and self._tilemap_is_sprite(entry)
@@ -509,7 +491,7 @@ class TilemapBarMixin(_Host):
         if not sprite:
             return
         with signals_blocked(self._all_frames):
-            self._all_frames.setChecked(self._show_all_frames)
+            self._all_frames.setChecked(self._doc.view.show_all_frames)
 
     def _on_all_frames_change(self, on: bool) -> None:
         """Redraw with the empty frame slots shown, or without them.
@@ -524,35 +506,10 @@ class TilemapBarMixin(_Host):
         glance at it - and a sprite sheet resized from 32 slots to 8 and back is
         not something a user should have to remember the number for.
 
-        The refresh is what lands it: the capture at the top of that cycle puts
-        the window's answer into ``doc.view``, which is where the sheet geometry,
-        the image and an export all read it (``Document.shown_frames``).
+        It lands on ``doc.view``, which is where the sheet geometry, the image
+        and an export all read it (``Document.shown_frames``).
         """
-        self._push_view_toggle("_show_all_frames", "show all frames", on)
-
-    def _sync_transparent_zero(self) -> None:
-        """Hold the entry's backdrop choice on the box.
-
-        Always visible, unlike the two boxes before it: every indexed format has
-        an index 0, so there is no tilemap this asks a meaningless question of.
-
-        Signal-blocked for the reason :meth:`_sync_all_frames` is — this is a
-        restore, and an echo would push the entry we just left onto this one.
-        """
-        with signals_blocked(self._transparent_zero_box):
-            self._transparent_zero_box.setChecked(self._transparent_zero)
-
-    def _on_transparent_zero_change(self, on: bool) -> None:
-        """Redraw with index 0 clear, or as the colour that sits there.
-
-        Like All Frames: nothing is re-read, because no index moves — only the
-        colour table the render resolves them through changes, one entry of it
-        per palette row (:func:`~celpix.ui.render_bridge.clear_zeros`) — and it
-        is one undo step, because which cells read as empty is the entry's
-        answer and the project file keeps it. The refresh is what lands it, via
-        the view capture at the top of that cycle.
-        """
-        self._push_view_toggle("_transparent_zero", "clear index 0", on)
+        self._push_view_toggle("show_all_frames", "show all frames", on)
 
     def _sync_cell_index(self) -> None:
         """Show the selected cell's reference, ranged to what the format allows.
@@ -842,8 +799,8 @@ class TilemapBarMixin(_Host):
     def _settle_font_declaration(self, entry: Entry, bound: Entry) -> bool:
         """Offer to declare ``bound`` a font where ``entry`` is a fontmap.
 
-        A string's codes only mean anything through a sheet ticked **Use as
-        Font**, and the tick lives on the *sheet* — so binding one is the moment
+        A string's codes only mean anything through a sheet checked **Use as
+        Font**, and the checkbox lives on the *sheet* — so binding one is the moment
         the user has said which sheet they mean, and the only moment the question
         can be asked without them having to go and find the other entry to answer
         it. Declining it is a real answer (the bank may be art bound to a map
@@ -1003,9 +960,9 @@ class TilemapBarMixin(_Host):
         before = self._tilemap_binding_state(entry)
         preset_id = str(self._tilemap_preset.currentData())
         # A format that reads the cells as text takes **Use as Font** off the
-        # entry with it: a string is not a sheet of letters, so a map left ticked
+        # entry with it: a string is not a sheet of letters, so a map left checked
         # would offer itself as the font for another map and read that one
-        # through its own table. Only stale state can be on to clear — the tick
+        # through its own table. Only stale state can be on to clear — the checkbox
         # is offered on a pixels entry alone — and it goes in this step, so one
         # Ctrl+Z puts the format and the declaration back together.
         after = replace(before, preset_id=preset_id)

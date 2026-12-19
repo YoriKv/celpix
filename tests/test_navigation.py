@@ -1024,6 +1024,37 @@ def test_canvas_paints_past_end_slots_as_background(qtbot) -> None:
     assert img_out.pixelColor(4, 4).rgb() != CANVAS_BACKGROUND.rgb()
 
 
+def test_canvas_shows_a_checkerboard_through_clear_pixels_only(qtbot) -> None:
+    # A clear pixel shows the checkerboard, in squares of the picture's pixels
+    # so it scales with the zoom; a past-end slot keeps the plain backing, so
+    # "see-through" and "nothing here" never look alike.
+    from PySide6.QtGui import QImage
+
+    from celpix.ui.canvas import (
+        CANVAS_BACKGROUND,
+        CLEAR_DARK,
+        CLEAR_LIGHT,
+        CLEAR_SQUARE,
+        Canvas,
+    )
+
+    c = Canvas()
+    qtbot.addWidget(c)
+    c.set_tile_size(8, 8)
+    c.set_zoom(2)
+    img = QImage(2 * 8, 8, QImage.Format.Format_ARGB32)
+    img.fill(0)  # every pixel clear
+    c.set_image(img)
+    c.set_filled_tiles(1)  # the second tile is padding
+
+    out = c.grab().toImage()
+    zoomed = CLEAR_SQUARE * 2  # one square, in screen pixels at zoom 2
+    assert out.pixelColor(1, 1).rgb() == CLEAR_LIGHT.rgb()
+    assert out.pixelColor(zoomed + 1, 1).rgb() == CLEAR_DARK.rgb()
+    assert out.pixelColor(zoomed + 1, zoomed + 1).rgb() == CLEAR_LIGHT.rgb()
+    assert out.pixelColor(8 * 2 + 4, 4).rgb() == CANVAS_BACKGROUND.rgb()
+
+
 def test_cell_overlays_repaint_in_strips_exactly_as_in_one_pass(qtbot) -> None:
     """The overlays draw the exposed band, so a strip must hold its whole share.
 
