@@ -122,10 +122,35 @@ def read_version() -> str:
 
 
 # ── Target description ───────────────────────────────────────────────────────
-def target_slug() -> str:
+def frozen_machine(*, dry_run: bool) -> str:
+    """``platform.machine()`` of the interpreter PyInstaller will freeze.
+
+    That is uv's interpreter, not the one running this script, and on Windows
+    on ARM the two can differ: either may be a native ARM64 build or an x64
+    one running under emulation. A dry run only previews the command and
+    answers for the interpreter running the script.
+    """
+    cmd = ["uv", "run", "python", "-c", "import platform; print(platform.machine())"]
+    info(f"  $ {show(cmd)}")
+    if dry_run:
+        return platform.machine()
+    result = subprocess.run(
+        cmd, cwd=REPO_ROOT, env=build_env(), stdout=subprocess.PIPE, text=True
+    )
+    if result.returncode != 0:
+        die(f"command failed with exit code {result.returncode}: {show(cmd)}")
+    return result.stdout.strip()
+
+
+def target_slug(*, dry_run: bool) -> str:
     """The name this platform's release asset is filed under."""
     if sys.platform == "win32":
-        return "win"
+        machine = frozen_machine(dry_run=dry_run)
+        if machine == "ARM64":
+            return "win-arm64"
+        if machine == "AMD64":
+            return "win"
+        die(f"unsupported Windows architecture: {machine}")
     if sys.platform == "darwin":
         # uv's Python is single-arch, so a build is native-only; the two macOS
         # assets come from two runners, told apart by the machine they ran on.
@@ -252,9 +277,8 @@ def stamp_macos_minimum(*, dry_run: bool) -> None:
     run(["codesign", "--force", "--deep", "--sign", "-", app_path()], dry_run=dry_run)
 
 
-def make_archive(*, dry_run: bool) -> Path:
+def make_archive(slug: str, *, dry_run: bool) -> Path:
     """Pack the built app into this platform's release asset."""
-    slug = target_slug()
     if sys.platform == "darwin":
         archive = DIST / f"{APP_NAME}-{slug}.zip"
         # ditto, not zipfile: a .app is full of symlinks and executable bits
@@ -646,6 +670,12 @@ def main(argv: list | None = None) -> int:
         help="delete build/, dist/ and celpix.spec first, for a from-scratch build",
     )
     parser.add_argument(
+        "--expect",
+        metavar="TARGET",
+        help="fail unless the build targets this asset name (win-arm64, mac-intel, "
+        "...); CI passes it so a runner cannot ship another architecture's build",
+    )
+    parser.add_argument(
         "-n",
         "--dry-run",
         action="store_true",
@@ -660,8 +690,12 @@ def main(argv: list | None = None) -> int:
     if args.appimage and not sys.platform.startswith("linux"):
         die("--appimage builds on Linux only")
 
-    slug = target_slug()
     env = build_env()
+    info("Finding the target ...")
+    slug = target_slug(dry_run=args.dry_run)
+    if args.expect and slug != args.expect:
+        die(f"this build targets {slug}, not the expected {args.expect}")
+    info()
     info("Build plan:")
     info(f"  repo:     {REPO_ROOT}")
     info(f"  version:  {read_version()}")
@@ -685,7 +719,7 @@ def main(argv: list | None = None) -> int:
     archive = None
     if args.archive:
         info("Packing the release archive ...")
-        archive = make_archive(dry_run=args.dry_run)
+        archive = make_archive(slug, dry_run=args.dry_run)
 
     appimage = None
     if args.appimage:

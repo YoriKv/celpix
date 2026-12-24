@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.30 - unreleased
+
+- Native Windows ARM build (`celpix-win-arm64.zip`)
+
 ## v1.2.29 - 2026-12-18
 
 - Transparent 0 is now a shared setting on the top toolbar, transparent shows as a checkerboard

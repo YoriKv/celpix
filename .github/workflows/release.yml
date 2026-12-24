@@ -2,7 +2,8 @@ name: Release
 
 # Push a version tag (e.g. `v0.1.0`) to build the app for Windows, Linux, and
 # macOS with PyInstaller and publish a GitHub Release with the artifacts:
-#   - celpix-win.zip        (portable Windows app folder, zipped)
+#   - celpix-win.zip        (portable Windows app folder, zipped, x64)
+#   - celpix-win-arm64.zip  (the same, native for Windows on ARM)
 #   - celpix-linux.tar.gz   (portable Linux app folder, tarred)
 #   - celpix-x86_64.AppImage (+ .zsync, the delta-update index it points at)
 #   - celpix_<version>_all.deb (native Debian package on the system's Python + Qt)
@@ -50,7 +51,19 @@ jobs:
         # ubuntu-latest: the frozen app links the build host's glibc, so it runs
         # only on systems at least that new, and the AppImage catalog tests on
         # that oldest LTS.
-        os: [windows-latest, ubuntu-22.04, macos-latest, macos-15-intel]
+        #
+        # windows-11-arm builds the native Windows on ARM app. uv may pick an
+        # x64 interpreter there, which runs under emulation and would freeze a
+        # second x64 app.
+        #
+        # `target` is the asset name the runner must produce; build.py fails
+        # when the interpreter uv picked would build another one.
+        include:
+          - { os: windows-latest, target: win }
+          - { os: windows-11-arm, target: win-arm64 }
+          - { os: ubuntu-22.04, target: linux }
+          - { os: macos-latest, target: mac-arm64 }
+          - { os: macos-15-intel, target: mac-intel }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
@@ -87,15 +100,15 @@ jobs:
       # build.py needs nothing but the stdlib and uv.
       - name: Build app (Windows)
         if: runner.os == 'Windows'
-        run: python packaging\build.py --archive
+        run: python packaging\build.py --archive --expect ${{ matrix.target }}
 
       - name: Build app (macOS)
         if: runner.os == 'macOS'
-        run: python3 packaging/build.py --archive
+        run: python3 packaging/build.py --archive --expect ${{ matrix.target }}
 
       - name: Build app (Linux)
         if: runner.os == 'Linux'
-        run: python3 packaging/build.py --archive --appimage --deb
+        run: python3 packaging/build.py --archive --appimage --deb --expect ${{ matrix.target }}
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
