@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.2.30 - unreleased
+## v1.2.30 - 2026-12-26
 
 - Native Windows ARM build
 - --export and --import command line options for automation
