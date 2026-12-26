@@ -9,7 +9,7 @@
 - Fixes to Windows palette files (RIFF .pal)
 - Exported file names keep non-English letters, avoid Windows reserved names, and no longer conflict when case is the only difference
 - Fixed Dreamcast PVR textures drawing mirrored across the diagonal
-- A format missing because refresh fixed
+- A plugin missing refresh failure fixed
 - Various other bug fixes
 
 ## v1.2.29 - 2026-12-18
