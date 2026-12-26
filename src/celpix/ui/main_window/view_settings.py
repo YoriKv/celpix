@@ -213,6 +213,7 @@ class ViewSettingsMixin(_Host):
         if settings.tilemap:
             if entry.tilemap_preset_id is None:
                 entry.tilemap_preset_id = settings.tilemap_preset_id or None
+                entry.stand_ins = current.stand_ins
         else:
             changes |= {
                 "pixel_preset_id": settings.pixel_preset_id,
@@ -227,7 +228,11 @@ class ViewSettingsMixin(_Host):
                 two_dimensional=arrangement.two_dimensional,
                 bitmap_width=arrangement.bitmap_width,
             )
-        entry.session = replace(session, **changes)
+        # With what the handed-on formats stand in for, or the file would keep a
+        # stand-in the entry it came from gives up.
+        assert current.session is not None  # just captured
+        stand_ins = current.session.stand_ins
+        entry.session = replace(session, **changes, stand_ins=stand_ins)
 
     # -- paste ---------------------------------------------------------------
     def _paste_view_settings(self) -> None:

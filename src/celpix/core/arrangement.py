@@ -247,6 +247,35 @@ class BlockLayout:
             rem = block_x * (bc * br) + inner_y * bc + inner_x
         return blockrow * (bpr * bc * br) + rem
 
+    def rows_for(self, slots: int) -> int:
+        """Canvas rows the first ``slots`` slots occupy; 1 for none.
+
+        Not ``slots / columns`` once there are blocks: an incomplete last block
+        row still reaches down its first block, and a column left over beside
+        the blocks holds no tiles. Every block row but the last is full, so only
+        that one is walked.
+        """
+        if slots <= 0:
+            return 1
+        if self.is_plain:
+            return ceil_div(slots, max(1, self.columns))
+        full, last = divmod(slots - 1, self.slots_per_block_row)
+        depth = max(y for _x, y in self.block_row_positions[: last + 1])
+        return full * self._br + depth + 1
+
+    def slots_within(self, rows: int) -> int:
+        """The longest run of slots, from the first, that ``rows`` rows show
+        whole - the inverse of :meth:`rows_for`."""
+        full, rest = divmod(rows, self._br)
+        slots = full * self.slots_per_block_row
+        if rest:
+            slots += next(
+                slot
+                for slot, (_x, y) in enumerate(self.block_row_positions)
+                if y >= rest
+            )
+        return slots
+
     @property
     def tiles_per_block(self) -> int:
         """How many tiles one block covers — the length of every
@@ -305,6 +334,48 @@ class BlockLayout:
             for dx in range(bc)
         )
         return [slot for slot in found if slot is not None]
+
+
+@dataclass(frozen=True)
+class WindowShape:
+    """The view window as paging counts it: its layout, and ``rows`` tall.
+
+    Vertical movement is in whole **block rows**, because an origin partway
+    through one re-cuts every block after it. Without blocks a block row is a
+    tile row, and each answer below is the plain ``columns`` arithmetic.
+    """
+
+    layout: BlockLayout
+    rows: int
+    two_dimensional: bool = False
+
+    @property
+    def row_step(self) -> int:
+        """Tiles one step down moves the origin by."""
+        layout = self.layout
+        if self.two_dimensional:
+            # The 2D walk interleaves a whole tile row's bytes, so an origin off
+            # the column count decodes into different pixels. That outranks
+            # keeping the blocks aligned, and the two differ only where a column
+            # is left over beside the blocks.
+            return max(1, layout.columns) * max(1, layout.block_rows)
+        return layout.slots_per_block_row
+
+    @property
+    def page_step(self) -> int:
+        """Tiles one page moves the origin by: the block rows shown whole."""
+        return max(1, self.rows // max(1, self.layout.block_rows)) * self.row_step
+
+    def last_origin(self, slots: int) -> int:
+        """The origin of the last page of ``slots`` tiles, on a row step.
+
+        The first step from which everything left fits. A window shorter than
+        that last block row can never show it whole, and stops at its start
+        rather than past the end.
+        """
+        step = self.row_step
+        fits = ceil_div(slots - self.layout.slots_within(self.rows), step)
+        return max(0, min(fits, (slots - 1) // step)) * step
 
 
 def compose_window(

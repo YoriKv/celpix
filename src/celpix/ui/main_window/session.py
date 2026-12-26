@@ -29,6 +29,7 @@ dropped and re-read (see :meth:`~SessionMixin._load_entry`).
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from PySide6.QtGui import QImage
@@ -47,6 +48,7 @@ from celpix.core.notices import warn
 from celpix.pipeline import pipeline
 from celpix.plugins.base import NO_COMPRESSION
 from celpix.project import documents
+from celpix.project.standins import land_format
 from celpix.project.workspace import (
     Entry,
     EntryKind,
@@ -188,6 +190,7 @@ class SessionMixin(_Host):
         self._restore_session(entry)
         self._drop_unavailable_edit_mode()
         self._refresh_view()
+        self._note_stand_in_view()
 
     def _drop_unavailable_edit_mode(self) -> None:
         """Leave pixel mode when the entry now on screen has no pixels to paint.
@@ -799,24 +802,32 @@ class SessionMixin(_Host):
             palette_view_preset_id=self._palette_view_preset_id(),
         )
 
-    @staticmethod
     def _settings_session(
-        src: EntrySession, *, preview_compression_id: str
+        self, src: EntrySession, *, preview_compression_id: str
     ) -> EntrySession:
         """``src``'s reading settings — presets and palette mode — handed to
         another entry that reads the same bytes, with its own preview codec.
 
         The selection is deliberately left behind: it names tiles of the entry
         it was made on, and the receiving entry counts from a different first
-        byte.
+        byte. Formats ``src`` reads through a stand-in are handed over as wanted
+        too, or the copy would keep the stand-in once the format is back.
         """
-        return EntrySession(
+        session = EntrySession(
             pixel_preset_id=src.pixel_preset_id,
             palette_preset_id=src.palette_preset_id,
             palette_mode=src.palette_mode,
-            preview_compression_id=preview_compression_id,
             palette_view_preset_id=src.palette_view_preset_id,
+            stand_ins={
+                name: record
+                for name, record in src.stand_ins.items()
+                if name != "preview_compression_id"
+            },
         )
+        land_format(
+            session, "preview_compression_id", preview_compression_id, self._registry
+        )
+        return session
 
     def _capture_session(self) -> None:
         """Snapshot the live toolbar/view state into the current entry, so
@@ -831,6 +842,7 @@ class SessionMixin(_Host):
         # file's start without that being where the entry was left.
         entry.doc.view.tile_offset = self._recorded_offset()
         entry.doc.view.byte_nudge = self._nudge
+        before = entry.session
         entry.session = EntrySession(
             pixel_preset_id=self._pixel_preset_id(),
             palette_preset_id=self._palette_preset_id(),
@@ -840,7 +852,26 @@ class SessionMixin(_Host):
             selected_tile=self._selected_tile,
             selected_last=self._selected_last,
             selection_slots=self._rect_size,
+            # Not on any widget: the pickers show the stand-ins themselves.
+            stand_ins=before.stand_ins if before is not None else {},
+            stand_in_view=before.stand_in_view if before is not None else None,
         )
+
+    def _note_stand_in_view(self) -> None:
+        """Remember where a stand-in's first draw left the current entry's view.
+
+        What tells a place the stand-in clamped from one the user moved to
+        (:class:`~celpix.project.standins.StandInView`), so it is taken right
+        after the draw, before any gesture.
+        """
+        entry = self._workspace.current
+        if entry is None or entry.doc is None or entry.session is None:
+            return
+        record = entry.session.stand_in_view
+        if record is None or record.shown is not None:
+            return
+        shown = (self._recorded_offset(), self._nudge, self._palette_row.value())
+        entry.session.stand_in_view = replace(record, shown=shown)
 
     def _restore_session(self, entry: Entry) -> None:
         """Push ``entry``'s cached state into the toolbar/nav widgets.

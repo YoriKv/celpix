@@ -51,6 +51,7 @@ from celpix.project.inputs import (
     RegionBinding,
     input_specs,
 )
+from celpix.project.standins import wanted_id
 from celpix.project.workspace import (
     CompositePiece,
     Entry,
@@ -508,9 +509,12 @@ class SlicesMixin(_Host):
         if entry.kind is not EntryKind.COMPOSITE:
             return
         palette = self._composite_is_palette(entry)
-        before = CompositeParams(
-            entry.name, entry.pieces, palette, self._composite_preset(entry)
+        held = (
+            wanted_id(entry.session, "pixel_preset_id")
+            if entry.session is not None
+            else self._composite_preset(entry)
         )
+        before = CompositeParams(entry.name, entry.pieces, palette, held)
         params = CompositeDialog.get_composite(
             self,
             entry=entry,

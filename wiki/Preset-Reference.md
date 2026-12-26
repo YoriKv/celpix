@@ -32,6 +32,7 @@ picker, `category` is optional. Folders, loading and the picker: [Plugins](Plugi
   - [5.2 Data LUT](#52-data-lut)
   - [5.3 Split parts](#53-split-parts)
   - [5.4 PS2 GS swizzle](#54-ps2-gs-swizzle)
+  - [5.5 Block order](#55-block-order)
 - [6. Compression stage](#6-compression-stage)
   - [6.1 Compress and reshape](#61-compress-and-reshape)
 - [7. Where a preset is not enough](#7-where-a-preset-is-not-enough)
@@ -313,6 +314,7 @@ byte_order = "little"
 | `bgr222`, `sms-6bpp` | `..bb ggrr`. Master System CRAM |
 | `rgb888` | 3 bytes big-endian, one byte a channel |
 | `rgba8888`, `abgr8888`, `rgba8888-ps2` | `aaaa aaaa bbbb bbbb gggg gggg rrrr rrrr`: little-endian; big-endian; little-endian with `alpha_max = 128` |
+| `rgbx8888` | `.... .... bbbb bbbb gggg gggg rrrr rrrr`, little-endian: bytes R, G, B, unused. Windows RIFF `.pal` |
 | `gb-bgp`, `ws-gray`, `ngp-gray` | `invert`: `vv` at `bits_per_entry = 2`; `.vvv` at 4; `.... .vvv` |
 
 Errors: bit count not the entry width; both `bytes_per_entry` and
@@ -774,6 +776,44 @@ width = 32
 
 Errors: `bpp` other than 4 or 8; a bad `width`; a slice not a whole texture of
 this width.
+
+### 5.5 Block order
+
+`reshape.block-order`. A texture stored as blocks, left to right and top to
+bottom, read back in rows; save restores the blocks. Slice exactly the texture's
+pixels.
+
+| Parameter | Type | Default | Meaning |
+|---|---|---|---|
+| `pixel_bits` | int | required | `4`, `8`, `16`, `24` or `32` |
+| `width` | int | square | Pixels, 1 to 8192. Absent: a square texture sized by the slice |
+| `block_width`, `block_height` | int | whole texture | Pixels; both or neither. Neither needs `inner = "morton"` |
+| `inner` | string | required | `"rows"` or `"morton"`: pixel order inside a block |
+| `morton_first` | string | `"x"` | `"x"` or `"y"`: the coordinate that takes bit 0 |
+| `first_nibble` | string | `"low"` | `"low"` or `"high"`: the earlier pixel of a byte, at 4bpp |
+
+```toml
+id = "reshape.psp-swizzle-8bpp-w256"
+name = "PSP swizzle (8bpp, 256 wide)"
+engine_id = "reshape.block-order"
+[params]
+pixel_bits = 8
+width = 256
+block_width = 16
+block_height = 8
+inner = "rows"
+```
+
+| Preset | Layout / settings |
+|---|---|
+| `psp-swizzle-4bpp`, `-8bpp`, `-16bpp`, `-32bpp` | Blocks of 16 bytes by 8 rows, rows inside; square |
+| `3ds-tiled-4bpp`, `-8bpp`, `-16bpp`, `-24bpp`, `-32bpp` | 8x8 blocks, Morton inside, x first; square |
+| `gc-blocks-4bpp`, `-8bpp`, `-16bpp` | 8x8, 8x4 and 4x4 blocks, rows inside; square |
+| `morton-8bpp`, `-16bpp`, `-32bpp` | Whole texture in Morton order, x first; square |
+
+Errors: a slice that is not a square texture when no `width` is stated; a
+texture that is not whole blocks; Morton sides that are not powers of two;
+`inner = "rows"` without a block size.
 
 ## 6. Compression stage
 

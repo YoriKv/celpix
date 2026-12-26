@@ -43,6 +43,7 @@ from celpix.ui.searchable_combo import (
     fill_grouped,
     info_rows,
     plugin_rows,
+    with_uninstalled,
 )
 from celpix.ui.widgets import PRESET_COMBO_WIDTH, add_form_row, signals_blocked
 
@@ -160,7 +161,13 @@ class FileStageRows:
         ]
         self.container_names = {info.id: info.name for info in offered}
         with signals_blocked(self.container):
-            fill_grouped(self.container, info_rows(offered), stages.container_id)
+            rows = with_uninstalled(
+                info_rows(offered),
+                self._registry,
+                Stage.CONTAINER,
+                stages.container_id,
+            )
+            fill_grouped(self.container, rows, stages.container_id)
         packs = kind is not ContentKind.PALETTE
         for stage, combo, wanted in (
             (Stage.RESHAPE, self.reshape, stages.reshape_id),
@@ -176,7 +183,10 @@ class FileStageRows:
                 if not self._writable_only or writes_back(plugin, stage)
             ]
             with signals_blocked(combo):
-                fill_grouped(combo, plugin_rows(plugins), wanted)
+                rows = with_uninstalled(
+                    plugin_rows(plugins), self._registry, stage, wanted
+                )
+                fill_grouped(combo, rows, wanted)
         if self._form is not None and self._compression_row is not None:
             self._form.setRowVisible(self._compression_row, packs)
 

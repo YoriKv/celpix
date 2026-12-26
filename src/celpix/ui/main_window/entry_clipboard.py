@@ -51,6 +51,7 @@ from celpix.project.workspace import (
     EntryKind,
     Workspace,
     entry_palette_entry,
+    repair_presets,
     section_kind,
 )
 from celpix.ui import clipboard
@@ -416,6 +417,13 @@ class EntryClipboardMixin(_Host):
             return
         self._rebind_copies(copied, placed, bindings)
         self._file_copies(placed, pending, beside)
+        # The copy names the formats its rows want. One that is missing here is
+        # news only from another window; the list already said so otherwise.
+        registry = self._registry
+        listed = repair_presets(self._workspace.entries, registry).missing
+        known = {m.wanted for m in listed}
+        lacking = repair_presets(placed, registry).missing
+        self._alert_missing_presets([m for m in lacking if m.wanted not in known])
         # The first row that opens — not a palette, which is registered rather
         # than shown, the way its add is (``window._apply_add_entry``).
         first = next(
@@ -755,6 +763,7 @@ class EntryClipboardMixin(_Host):
         """
         for index, entry in sorted(placements, key=lambda pair: pair[0]):
             self._workspace.insert(entry, min(index, len(self._workspace.entries)))
+        self._settle_formats([e for _, e in placements])
         self._sync_locate_action()
         # Asked once the rows are in: it is their arrival that gives a map back
         # the art it was bound to, exactly as a restore does.

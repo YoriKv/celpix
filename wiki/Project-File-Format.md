@@ -109,7 +109,8 @@ Keys that name another entry: `current`, `parent_index`,
 |---|---|
 | Renamed id | Translated to the current id through the built-in alias table; the next save writes the current id |
 | Unknown id, byte stage (`container_id`, `reshape_id`, `compression_id`) | Kept verbatim. Stage runs as pass-through; entry is view-only; user is notified |
-| Unknown id, interpret preset (`pixel_preset_id`, `palette_preset_id`, `tilemap_preset_id`) | Replaced by the stage default (§2.6); user is notified; the next save writes the default |
+| Unknown id, interpret preset (`pixel_preset_id`, `palette_preset_id`, `tilemap_preset_id`) | Shown through the stage default (§2.6); user is notified. A save writes the id verbatim unless the user picked another format |
+| Unknown id, toolbar pick (session `compression_id`, `palette_view_preset_id`) | As an interpret preset; the compression preview shows none |
 
 ### 2.6 Built-in defaults
 
@@ -496,7 +497,7 @@ Written only when `content_kind` is `"tilemap"`. Read on any `file`/`slice` reco
 
 | Condition | Result |
 |---|---|
-| Record not an object, or unusable `path` | Record skipped; still counted for entry refs |
+| Record not an object, or unusable `path` | Record skipped and named in an alert on open; still counted for entry refs. The next save writes the project without it |
 | Referenced data file missing | Entry listed and flagged; document UI disabled until relocated |
 | Any file of a multi-file region missing | Entry unloadable until relocated |
 | External palette file missing | Default palette; reference kept |

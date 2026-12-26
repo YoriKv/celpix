@@ -169,6 +169,12 @@ class ProjectsMixin(_Host):
             clear.setToolTip("Clear the recent projects list")
             clear.triggered.connect(lambda *_: clear_recent_projects())
 
+    def _remember_project(self, path: str) -> None:
+        """Put ``path`` at the head of the recent list. A method so a window with
+        nobody at it (:class:`~celpix.ui.batch.BatchWindow`) can leave the list
+        alone."""
+        remember_recent_project(path)
+
     def _open_recent(self, path: str) -> None:
         """Open a project off the recent list, dropping a row that has gone.
 
@@ -248,6 +254,7 @@ class ProjectsMixin(_Host):
                 "understands; saving will rewrite it, dropping the rest.",
                 title="celPix - project",
             )
+        self._alert_skipped_entries(loaded.skipped)
         # The project's own plugins first of all: an entry may be saved against a
         # format that only the project's plugins/ folder provides, and the
         # replace below decodes the restored entry straight away.
@@ -256,7 +263,8 @@ class ProjectsMixin(_Host):
         # actually has — before the replace, which shows the current entry and
         # decodes it. An entry naming a format this build hasn't got would
         # otherwise fail its first decode with nothing on screen to say why.
-        self._alert_missing_presets(repair_presets(loaded.entries, self._registry))
+        repair = repair_presets(loaded.entries, self._registry)
+        self._alert_missing_presets(repair.missing)
         # Also before the replace, and after the repair: a base re-counted in the
         # unit its index counts reads the format the entry now names, and the
         # replace draws the restored entry with the base in force.
@@ -287,7 +295,7 @@ class ProjectsMixin(_Host):
         # history goes with them.
         self._undo_stack.clear()
         self._project_path = path
-        remember_recent_project(path)
+        self._remember_project(path)
         # Baseline *after* the replace has settled: showing the restored entry
         # runs its session through the live widgets, which legitimately clamps
         # (an offset past a shrunken file, a palette row past the palette).
@@ -572,7 +580,7 @@ class ProjectsMixin(_Host):
         self._project_path = path
         # Saved as well as opened: a Save As is how a session first becomes a
         # project, and it is exactly the one you would reach back for.
-        remember_recent_project(path)
+        self._remember_project(path)
         self._saved_project = self._project_snapshot()  # the new clean baseline
         # A first Save Project As gives the session a project file - title to it.
         self._refresh_window_title()

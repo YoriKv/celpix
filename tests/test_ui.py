@@ -997,7 +997,7 @@ def test_a_project_naming_a_missing_format_opens_on_the_default_and_says_so(
     """The plugin that supplied a format can be gone by the next launch — the
     project's own folder was closed, the plugin was deleted or left untrusted.
     The entry has to open on a format this build does have, with the swap said
-    out loud: it is now what a save would write.
+    out loud.
     """
     from celpix.core.capabilities import ContentKind
     from celpix.project.workspace import EntrySession

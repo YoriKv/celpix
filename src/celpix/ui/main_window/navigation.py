@@ -176,13 +176,13 @@ class NavigationMixin(_Host):
                 ("&Zero byte offset", "0", self._clear_nudge, True),
                 ("Previous &tile", "Left", lambda: self._nav_tiles(-1), True),
                 ("Next til&e", "Right", lambda: self._nav_tiles(1), True),
-                ("Row &up", "Up", lambda: self._nav_rows(-self._row_step()), True),
-                ("Row &down", "Down", lambda: self._nav_rows(self._row_step()), True),
-                ("Pa&ge up", "PgUp", lambda: self._nav_rows(-self._view_rows()), True),
+                ("Row &up", "Up", lambda: self._nav_rows(-1), True),
+                ("Row &down", "Down", lambda: self._nav_rows(1), True),
+                ("Pa&ge up", "PgUp", lambda: self._nav_pages(-1), True),
                 (
                     "Page do&wn",
                     "PgDown",
-                    lambda: self._nav_rows(self._view_rows()),
+                    lambda: self._nav_pages(1),
                     True,
                 ),
             ),
@@ -332,25 +332,25 @@ class NavigationMixin(_Host):
                 "Pg Dn",
                 None,
                 "Down one page (PgDown)",
-                lambda: self._nav_rows(self._view_rows()),
+                lambda: self._nav_pages(1),
             ),
             (
                 "",
                 Icon.ARROW_DOWN,
                 "Down one row (Down)\nOne block row in a block pattern",
-                lambda: self._nav_rows(self._row_step()),
+                lambda: self._nav_rows(1),
             ),
             (
                 "",
                 Icon.ARROW_UP,
                 "Up one row (Up)\nOne block row in a block pattern",
-                lambda: self._nav_rows(-self._row_step()),
+                lambda: self._nav_rows(-1),
             ),
             (
                 "Pg Up",
                 None,
                 "Up one page (PgUp)",
-                lambda: self._nav_rows(-self._view_rows()),
+                lambda: self._nav_pages(-1),
             ),
             ("", Icon.ARROW_LEFT, "Back one tile (Left)", lambda: self._nav_tiles(-1)),
             (
@@ -492,12 +492,12 @@ class NavigationMixin(_Host):
         shift = (True, False)
         ctrl = (False, True)
         self._nav_keys = {
-            (Qt.Key.Key_Up, *no_mod): lambda: self._nav_rows(-self._row_step()),
-            (Qt.Key.Key_Down, *no_mod): lambda: self._nav_rows(self._row_step()),
+            (Qt.Key.Key_Up, *no_mod): lambda: self._nav_rows(-1),
+            (Qt.Key.Key_Down, *no_mod): lambda: self._nav_rows(1),
             (Qt.Key.Key_Left, *no_mod): lambda: self._nav_tiles(-1),
             (Qt.Key.Key_Right, *no_mod): lambda: self._nav_tiles(1),
-            (Qt.Key.Key_PageUp, *no_mod): lambda: self._nav_rows(-self._view_rows()),
-            (Qt.Key.Key_PageDown, *no_mod): lambda: self._nav_rows(self._view_rows()),
+            (Qt.Key.Key_PageUp, *no_mod): lambda: self._nav_pages(-1),
+            (Qt.Key.Key_PageDown, *no_mod): lambda: self._nav_pages(1),
             (Qt.Key.Key_Home, *no_mod): self._nav_home,
             (Qt.Key.Key_End, *no_mod): self._nav_end,
             # Byte nudge. Plus is registered under both shift states: on many
@@ -835,19 +835,14 @@ class NavigationMixin(_Host):
         spin.setValue(spin.value() + delta * max(1, spin.singleStep()))
 
     # -- navigation --------------------------------------------------------
-    def _row_step(self) -> int:
-        """Tile-rows a single Up/Down step moves - the block height.
-
-        With a block grouping taller than one tile, a one-row move would re-cut
-        every block from a mid-block origin and scramble the image, so the unit
-        of vertical movement is a whole block-row. Plain layouts keep the
-        ordinary single row (block height 1).
-        """
-        return max(1, self._block_rows.value())
-
     def _nav_rows(self, delta_rows: int) -> None:
-        """Move the window ``delta_rows`` tile-rows (± ``columns`` tiles each)."""
-        self._set_offset(self._offset + delta_rows * self._columns.value())
+        """Move the window ``delta_rows`` rows - whole block rows in a block
+        pattern (:attr:`~celpix.core.arrangement.WindowShape.row_step`)."""
+        self._set_offset(self._offset + delta_rows * self._window_shape().row_step)
+
+    def _nav_pages(self, delta_pages: int) -> None:
+        """Move the window ``delta_pages`` windows, in the same whole rows."""
+        self._set_offset(self._offset + delta_pages * self._window_shape().page_step)
 
     def _nav_tiles(self, delta_tiles: int) -> None:
         """Move the window ``delta_tiles`` single tiles."""
@@ -877,11 +872,11 @@ class NavigationMixin(_Host):
         A drag can land the raw slider value on any tile, which would shift the
         image sideways by the sub-row remainder - and re-cut every block under
         a block grouping - so the value snaps to the nearest vertical step
-        (:meth:`_row_step` rows). The bar's maximum is row-aligned
-        (:meth:`Document.last_page_tile_offset` rounds up to a whole row), so a
-        row snap never overshoots the end clamp; a block-row snap can, and
-        :meth:`_set_offset` clamps it back to the last page. Tile-level moves
-        stay available on the keys/buttons, and the byte nudge is untouched.
+        (:attr:`~celpix.core.arrangement.WindowShape.row_step`). The bar's
+        maximum is on one of those steps too
+        (:meth:`Document.last_page_tile_offset`), so a snap never overshoots the
+        end clamp. Tile-level moves stay available on the keys/buttons, and the
+        byte nudge is untouched.
         """
         self._set_offset(self._snap_to_row(value))
 
@@ -890,10 +885,10 @@ class NavigationMixin(_Host):
 
         The vertical unit of movement: landing between rows would shift the image
         sideways by the sub-row remainder, and re-cut every block under a block
-        grouping (:meth:`_row_step`). Rounds to the *nearest* row, so a position
+        grouping. Rounds to the *nearest* row, so a position
         an eighth of a row past the boundary doesn't jump a whole row down.
         """
-        unit = max(1, self._columns.value()) * self._row_step()
+        unit = self._window_shape().row_step
         return (tile + unit // 2) // unit * unit
 
     def _snap_offset_to_selection(self) -> None:
@@ -952,9 +947,7 @@ class NavigationMixin(_Host):
             # origin the entry records rather than the lifted window's.
             offset = self._held_offset
         else:
-            offset = self._doc.clamp_tile_offset(
-                offset, self._columns.value(), self._view_rows(), nudge
-            )
+            offset = self._doc.clamp_tile_offset(offset, self._window_shape(), nudge)
         if (offset, nudge) == (self._recorded_offset(), self._nudge):
             # No move (e.g. a scrollbar drag past the end clamped to here) - still
             # snap the scrollbar/box back onto the clamped position.
@@ -1020,9 +1013,7 @@ class NavigationMixin(_Host):
         offset plus a sub-tile nudge (:meth:`Document.clamp_byte_position`).
         """
         assert self._doc is not None
-        offset, nudge = self._doc.clamp_byte_position(
-            pos, self._columns.value(), self._view_rows()
-        )
+        offset, nudge = self._doc.clamp_byte_position(pos, self._window_shape())
         self._set_offset(offset, nudge=nudge)
 
     def _bank_layout(self) -> BankLayout | SplitBankLayout | None:
@@ -1220,7 +1211,7 @@ class NavigationMixin(_Host):
             self._nudge_info.clear()
             return
 
-        cols, rows = self._columns.value(), self._view_rows()
+        window = self._window_shape()
         # Don't overwrite what the user is mid-way through typing; a commit re-renders
         # the box itself (CommittingLineEdit.commit), so this guard is safe.
         if not self._address_edit.hasFocus():
@@ -1229,16 +1220,13 @@ class NavigationMixin(_Host):
 
         # Scrollbar spans the whole file: value = offset, page = one window of tiles,
         # so the handle size reflects how much of the file is on screen.
-        page = max(1, cols) * max(1, rows)
-        max_off = self._doc.clamp_tile_offset(
-            self._doc.tile_count, cols, rows, self._nudge
-        )
+        max_off = self._doc.last_page_tile_offset(window, self._nudge)
         bar = self._tile_offset_bar
         with signals_blocked(bar):  # setValue here must not re-enter _set_offset
             bar.setEnabled(max_off > 0)
             bar.setRange(0, max_off)
-            bar.setSingleStep(cols * self._row_step())  # one (block-)row
-            bar.setPageStep(page)
+            bar.setSingleStep(window.row_step)
+            bar.setPageStep(window.page_step)
             bar.setValue(self._offset)
 
     def _land_on_byte(self, file_offset: int) -> None:
@@ -1254,7 +1242,5 @@ class NavigationMixin(_Host):
         if self._doc is None:
             return
         pos = file_offset - self._anchor_base()
-        offset, nudge = self._doc.clamp_byte_position(
-            pos, self._columns.value(), self._view_rows()
-        )
+        offset, nudge = self._doc.clamp_byte_position(pos, self._window_shape())
         self._apply_offset(offset, nudge)

@@ -23,6 +23,7 @@ from __future__ import annotations
 from PySide6.QtGui import QColor, QImage, QPainter
 
 from celpix.core.argb_grid import ArgbGrid
+from celpix.core.index_grid import IndexGrid
 from celpix.core.palette import Palette, clear_zeros
 
 # What a position the map does not draw is painted with. Black rather than the
@@ -154,19 +155,40 @@ def argb_grid_from_image(image: QImage) -> ArgbGrid:
     way to the encoder. Converted to ``Format_ARGB32`` first, so one code path
     handles every source format a foreign app might hand over (indexed GIFs,
     16-bit, premultiplied), and the grid's layout then matches Qt's scanlines
-    byte for byte. Rows are copied one at a time because ``bytesPerLine`` may
-    exceed ``width * 4`` (Qt pads scanlines for alignment).
+    byte for byte.
     """
     src = image.convertToFormat(QImage.Format.Format_ARGB32)
-    w, h = src.width(), src.height()
-    grid = ArgbGrid(w, h)
-    if w == 0 or h == 0:
+    return _copy_scanlines(src, ArgbGrid(src.width(), src.height()))
+
+
+def indexed_grid_from_image(image: QImage) -> tuple[IndexGrid, list[int]] | None:
+    """``image``'s own indices and ARGB color table — :func:`indexed_image`
+    reversed — or None when it is not palette-based.
+
+    Qt reads a two-color PNG as one bit per pixel; widening that to a byte keeps
+    the indices and the table as they are.
+    """
+    if image.format() in (QImage.Format.Format_Mono, QImage.Format.Format_MonoLSB):
+        image = image.convertToFormat(QImage.Format.Format_Indexed8)
+    if image.format() != QImage.Format.Format_Indexed8:
+        return None
+    grid = _copy_scanlines(image, IndexGrid(image.width(), image.height()))
+    return grid, image.colorTable()
+
+
+def _copy_scanlines(image: QImage, grid):
+    """Fill ``grid`` from ``image``, whose pixels already have its layout.
+
+    One row at a time because ``bytesPerLine`` may exceed the row's own bytes
+    (Qt pads scanlines for alignment).
+    """
+    if image.isNull():
         return grid
-    stride = src.bytesPerLine()
-    buf = bytes(src.constBits())
-    row_bytes = w * 4
+    stride = image.bytesPerLine()
+    buf = bytes(image.constBits())
+    row_bytes = grid.width * grid.bytes_per_pixel
     dst = grid.data
-    for y in range(h):
+    for y in range(grid.height):
         s0 = y * stride
         dst[y * row_bytes : (y + 1) * row_bytes] = buf[s0 : s0 + row_bytes]
     return grid

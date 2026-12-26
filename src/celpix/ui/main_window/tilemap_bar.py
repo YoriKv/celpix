@@ -80,6 +80,7 @@ from PySide6.QtWidgets import (
 
 from celpix.core.capabilities import Capability, ContentKind
 from celpix.core.errors import Stage
+from celpix.project.standins import land_format, wanted_id
 from celpix.project.workspace import (
     Entry,
     PaletteMode,
@@ -1048,7 +1049,7 @@ class TilemapBarMixin(_Host):
         return replace(
             state,
             palette_mode=bound.session.palette_mode,
-            palette_preset_id=bound.session.palette_preset_id,
+            palette_preset_id=wanted_id(bound.session, "palette_preset_id"),
             # Consumed by the reload's _apply_restored_state — the same one-shot
             # hand-off a project-restored palette arrives through, so an Offset
             # seed resolves against the newly bound tiles, the file it came from.
@@ -1085,9 +1086,11 @@ class TilemapBarMixin(_Host):
         # the widgets are then showing no entry's answer at all.
         if entry is self._workspace.current and entry.doc is not None:
             mode, preset = self._palette_mode, self._palette_preset_id()
+        if session is not None:
+            preset = wanted_id(session, "palette_preset_id", preset)
         return TilemapBindingState(
             tile_source=entry.tile_source,
-            preset_id=entry.tilemap_preset_id,
+            preset_id=wanted_id(entry, "tilemap_preset_id"),
             size_pair=entry.sprite_size_pair,
             palette_mode=mode,
             palette_preset_id=preset,
@@ -1170,7 +1173,10 @@ class TilemapBarMixin(_Host):
         binding, the other taking a failed one back off.
         """
         entry.tile_source = state.tile_source
-        entry.tilemap_preset_id = state.preset_id
+        if state.preset_id is None:
+            entry.tilemap_preset_id = None
+        else:
+            land_format(entry, "tilemap_preset_id", state.preset_id, self._registry)
         entry.sprite_size_pair = state.size_pair
         entry.pending_palette = state.pending_palette
         entry.use_as_font = state.use_as_font
@@ -1178,7 +1184,9 @@ class TilemapBarMixin(_Host):
         if session is None:
             return
         session.palette_mode = state.palette_mode
-        session.palette_preset_id = state.palette_preset_id
+        land_format(
+            session, "palette_preset_id", state.palette_preset_id, self._registry
+        )
         # The map is the entry on screen, and a reload does not restore a session
         # — so a seeded (or un-seeded) mode has to move with it, or the dock would
         # read Default over the seeded colours and the next entry switch would

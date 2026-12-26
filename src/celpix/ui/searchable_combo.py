@@ -25,7 +25,7 @@ folder is filed alongside the built-ins with nothing in the UI to teach.
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Sequence
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from PySide6.QtCore import QEvent, QEventLoop, QObject, QPoint, QRect, QSize, Qt, Signal
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QStandardItem, QStandardItemModel
@@ -40,6 +40,10 @@ from PySide6.QtWidgets import (
 
 from celpix.plugins.base import Plugin, PluginInfo, Preset, category_order
 from celpix.ui.widgets import CompactComboBox
+
+if TYPE_CHECKING:
+    from celpix.core.errors import Stage
+    from celpix.plugins.registry import Registry
 
 # Marks a row as a heading rather than a choosable format. A private sentinel
 # object rather than ``None``, because ``None`` is a **value** some pickers store
@@ -550,9 +554,27 @@ def fill_stage_combo(
     Every picker over a stage is the same two steps — list the registered
     plugins, snap to the stored id — and the snap has to survive an id the
     registry no longer has, which is what the fallback to the first real choice
-    in :func:`fill_grouped` is for.
+    in :func:`fill_grouped` is for. A picker whose answer is written back to the
+    entry offers the id itself instead (:func:`with_uninstalled`).
     """
     fill_grouped(combo, plugin_rows(plugins), selected)
+
+
+def with_uninstalled(
+    rows: Iterable[tuple[str, str, str]], registry: Registry, stage: Stage, held: str
+) -> list[tuple[str, str, str]]:
+    """``rows``, plus one for ``held`` where no plugin at ``stage`` has that id.
+
+    For a dialog that edits an entry's stages: without the row it would open on
+    the first choice, and accepting it for some other change would replace the
+    plugin the entry names.
+    """
+    rows = list(rows)
+    try:
+        registry.plugin(stage, held)
+    except KeyError:
+        rows.append(("Not installed", held, held))
+    return rows
 
 
 def preset_rows(

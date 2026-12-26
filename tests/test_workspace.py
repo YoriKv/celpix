@@ -1047,18 +1047,20 @@ def test_repair_presets_swaps_missing_formats_and_reports_them(tmp_path) -> None
             palette_preset_id="preset.palette.bgr555",
         ),
     )
-    replaced = repair_presets([entry], default_registry())
+    missing = repair_presets([entry], default_registry()).missing
 
     assert entry.tilemap_preset_id == "preset.tilemap.snes-bg"
     assert entry.session.pixel_preset_id == "preset.pixel.snes-4bpp"
     # The palette one was fine and is left exactly as it was.
     assert entry.session.palette_preset_id == "preset.palette.bgr555"
-    assert [(item.stage, item.wanted, item.used) for item in replaced] == [
+    assert [(item.stage, item.wanted, item.used) for item in missing] == [
         (Stage.INTERPRET_PIXEL, "preset.pixel.gone", "preset.pixel.snes-4bpp"),
         (Stage.INTERPRET_TILEMAP, "preset.tilemap.gone", "preset.tilemap.snes-bg"),
     ]
-    # A second pass has nothing left to say.
-    assert repair_presets([entry], default_registry()) == []
+    # A second pass changes nothing, and still names what is missing.
+    again = repair_presets([entry], default_registry())
+    assert again.missing == missing
+    assert again.moved == []
 
 
 def test_swatch_view_config_carries_the_sessions_color_format(tmp_path) -> None:

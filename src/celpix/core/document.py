@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 
 from celpix.core import ceil_div
-from celpix.core.arrangement import BlockLayout, slots_holding_data
+from celpix.core.arrangement import BlockLayout, WindowShape, slots_holding_data
 
 # CellChain, resolve_chain and TextFit are re-exported: callers reach a chain
 # and a text fit through the document that holds them.
@@ -2111,36 +2111,47 @@ class Document:
             return 0
         return self.tilemap_ctx.get(KEY_SOURCE_OFFSET, 0)
 
-    def clamp_tile_offset(
-        self, offset: int, columns: int, rows: int, nudge: int = 0
-    ) -> int:
-        """A valid top-left tile offset for a ``columns`` × ``rows`` window."""
-        return max(0, min(offset, self.last_page_tile_offset(columns, rows, nudge)))
+    def slots_in(self, window: WindowShape, nudge: int = 0) -> int:
+        """How many tiles there are to page through, from ``nudge`` bytes in.
 
-    def last_page_tile_offset(self, columns: int, rows: int, nudge: int = 0) -> int:
-        """The greatest top-left tile offset a ``columns`` × ``rows`` window may sit at.
+        :attr:`tile_count` under the window asked about rather than the one
+        :attr:`view` records, since the clamps below run before a changed
+        arrangement is written there. A byte ``nudge`` shifts the tile grid, and
+        a trailing partial tile counts (it renders zero-padded).
+        """
+        size = max(0, len(self.pixel_data) - nudge)
+        if window.two_dimensional:
+            return slots_holding_data(
+                size, self.bytes_per_tile, self.tile_height, window.layout.columns
+            )
+        return ceil_div(size, self.bytes_per_tile) if self.bytes_per_tile else 0
+
+    def clamp_tile_offset(
+        self, offset: int, window: WindowShape, nudge: int = 0
+    ) -> int:
+        """A valid top-left tile offset for ``window``."""
+        return max(0, min(offset, self.last_page_tile_offset(window, nudge)))
+
+    def last_page_tile_offset(self, window: WindowShape, nudge: int = 0) -> int:
+        """The greatest top-left tile offset ``window`` may sit at.
 
         The last reachable window is the final page of tiles (the view never
         scrolls into all-blank space), mirroring how tile viewers stop at
-        ``file_size - one_page`` — but rounded **up to a whole tile-row**. A file
-        whose tile count isn't a multiple of ``columns`` has a partial last row,
-        and stopping at the exact tile bound would start that page at a different
-        column phase than every other one: the image would jump sideways on the
-        final scroll step, and under the 2D walk — where a row of tiles is one
-        interleaved byte stripe — the whole window would be re-cut from a
-        mid-stripe origin and decode into different pixels entirely. Landing on a
-        row boundary leaves a few blank cells after the last tile instead, which
-        is how that remainder reads at every other scroll position.
-
-        A byte ``nudge`` shifts the tile grid, so the bound moves with it; a
-        trailing partial tile counts as usable (it renders zero-padded).
+        ``file_size - one_page`` — but rounded **up to a whole block row**
+        (:meth:`~celpix.core.arrangement.WindowShape.last_origin`), a tile row
+        where there are no blocks. A file whose tile count doesn't fill its last
+        row has a partial one, and stopping at the exact tile bound would start
+        that page at a different phase than every other one: the image would
+        jump sideways on the final scroll step, every block would be re-cut, and
+        under the 2D walk — where a row of tiles is one interleaved byte stripe —
+        the whole window would decode from a mid-stripe origin into different
+        pixels entirely. Landing on a row boundary leaves a few blank cells after
+        the last tile instead, which is how that remainder reads at every other
+        scroll position.
         """
-        cols = max(1, columns)
-        tb = self.bytes_per_tile
-        usable = ceil_div(len(self.pixel_data) - nudge, tb) if tb else 0
-        return max(0, ceil_div(usable - cols * max(1, rows), cols) * cols)
+        return window.last_origin(self.slots_in(window, nudge))
 
-    def clamp_byte_position(self, pos: int, columns: int, rows: int) -> tuple[int, int]:
+    def clamp_byte_position(self, pos: int, window: WindowShape) -> tuple[int, int]:
         """Clamp a byte-space view origin; split it into ``(offset, nudge)``.
 
         The greatest reachable origin is the last full page at nudge 0, so a
@@ -2151,5 +2162,5 @@ class Document:
         tb = self.bytes_per_tile
         if not tb:
             return (0, 0)
-        max_pos = self.last_page_tile_offset(columns, rows) * tb
+        max_pos = self.last_page_tile_offset(window) * tb
         return divmod(max(0, min(pos, max_pos)), tb)

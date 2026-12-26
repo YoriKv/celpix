@@ -48,6 +48,7 @@ from celpix.pipeline import pipeline
 from celpix.pipeline.pathway import PathwayConfig
 from celpix.project import documents
 from celpix.project.documents import BoundTiles, TileSourceUnavailable
+from celpix.project.standins import land_format
 from celpix.project.workspace import (
     Entry,
     EntryKind,
@@ -571,7 +572,12 @@ class BindingsMixin(_Host):
             self._capture_session()
         if pixel_preset_id:
             if composite.session is not None:
-                composite.session.pixel_preset_id = pixel_preset_id
+                land_format(
+                    composite.session,
+                    "pixel_preset_id",
+                    pixel_preset_id,
+                    self._registry,
+                )
             elif pixel_preset_id != composite_preset_id(composite, self._registry):
                 composite.session = replace(
                     self._seed_session(composite), pixel_preset_id=pixel_preset_id

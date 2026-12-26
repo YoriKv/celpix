@@ -20,6 +20,7 @@ except ModuleNotFoundError:  # pragma: no cover - exercised only on 3.9/3.10
 
 from celpix import resources
 from celpix.core.errors import Stage
+from celpix.plugins.block_order import BlockOrderReshape
 from celpix.plugins.discovery import (
     PRESET_FOLDER_STAGE,
     RESHAPE_ENGINES,
@@ -89,6 +90,7 @@ from .planar_codec import PlanarCodec
 from .prs import PrsCompression
 from .pvr import PvrCompression
 from .raw_file import RawFileContainer
+from .riff_palette import RiffPaletteContainer
 from .rnc import Rnc1Compression, Rnc2Compression
 from .running_sum import RunningSumReshape
 from .saxman import SaxmanCompression
@@ -147,6 +149,7 @@ def register_builtins(reg: Registry) -> None:
         TimContainer(),
         TimClutContainer(),
         TplPaletteContainer(),
+        RiffPaletteContainer(),
         PassthroughReshape(),
         M7VramReshape(),
         ByteSwapReshape(),
@@ -312,10 +315,13 @@ def _picker_order(plugin: ReshapePlugin) -> tuple:
     bytes before words, fewer parts first, the plain corner order before the
     clockwise one - and every other table keeps its file order ahead of them.
     The PS2 swizzles go by depth, then width as a number: in file order
-    ``w1024`` would sort ahead of ``w128``.
+    ``w1024`` would sort ahead of ``w128``. The block-stored textures go by
+    layout, then depth as a number, for the same reason.
     """
     if isinstance(plugin, GsSwizzleReshape):
         return 1, plugin.bpp, plugin.width
+    if isinstance(plugin, BlockOrderReshape):
+        return 3, plugin.info.id.rsplit("-", 1)[0], plugin.pixel_bits
     if not isinstance(plugin, SplitPartsReshape):
         return (0,)
     return 2, plugin.groups, plugin.unit, plugin.parts, plugin.clockwise

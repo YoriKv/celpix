@@ -87,8 +87,8 @@ KEY_PALETTE_ERROR = "palette.error"
 # str: the palette preset a container believes its entries are in, when the
 # format says. The palette-pathway twin of :data:`KEY_PIXEL_PRESET`, and rarer
 # for a reason — the comment above is the ordinary case, a palette file recording
-# nothing about its own encoding. A `TPL` file is the exception: its header names
-# the format outright, which is worth reporting precisely because every other
+# nothing about its own encoding. A `TPL` header names the format outright and a RIFF
+# palette has only one, which is worth reporting precisely because every other
 # palette's format is a guess. Advisory like everything here; nothing is obliged
 # to adopt it. Set by the *host* instead on a write into nothing (a new file),
 # naming the codec the blank payload is in, for a container whose header has to

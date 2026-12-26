@@ -44,6 +44,7 @@ from celpix.plugins.base import (
     STAGE_DEFAULT_PRESET,
     category_order,
 )
+from celpix.project.standins import land_format, usable_id, wanted_id
 from celpix.project.workspace import (
     Entry,
     EntryKind,
@@ -854,7 +855,9 @@ class InterpretationMixin(_Host):
         current = self._pixel_preset_id()
         desired = (set(desired) & all_ids) or {current}
         before = frozenset(self._workspace.hidden_pixel_presets)
-        after = frozenset(all_ids - desired)
+        # A hidden format that is not installed is not in the popup to be judged,
+        # so it stays hidden for when it comes back.
+        after = frozenset((all_ids - desired) | (before - all_ids))
         if after == before:
             return desired
         switching = current not in desired
@@ -1016,24 +1019,26 @@ class InterpretationMixin(_Host):
         if self._doc is None or entry is None or entry.session is None:
             self._on_view_change()
             return
-        before = getattr(entry.session, field)
-        if before == after:
+        shown = getattr(entry.session, field)
+        if shown == after:
             return
-        if validate is not None and not validate(entry, before, after):
+        if validate is not None and not validate(entry, shown, after):
             return
+        before = wanted_id(entry.session, field)
         self._push_command(command(self, entry, text, before, after))
 
     def _land_session_pick(self, combo, field: str, preset_id: str) -> Entry | None:  # noqa: ANN001
-        """Show ``preset_id`` on ``combo`` and write it to the session's ``field``.
+        """Show ``preset_id`` on ``combo`` and write it to the session's ``field``,
+        or its stand-in where a step brings back a format that is not installed.
 
         The apply half of :meth:`_push_session_pick`: the session is written as
         well as the combo so the next gesture's before state is the one actually
         showing. Returns the current entry, for the caller's own follow-up.
         """
-        select_combo_data(combo, preset_id)
         entry = self._workspace.current
         if entry is not None and entry.session is not None:
-            setattr(entry.session, field, preset_id)
+            preset_id = land_format(entry.session, field, preset_id, self._registry)
+        select_combo_data(combo, preset_id)
         return entry
 
     def _apply_palette_view_format(self, preset_id: str) -> None:
@@ -1060,7 +1065,8 @@ class InterpretationMixin(_Host):
             # one fact, two pickers — so the colours the dock shows and every
             # graphic mirrors follow it, and the entry records it as the codec
             # its double-click decodes with.
-            self._adopt_palette_entry_format(entry, preset_id)
+            self._adopt_palette_entry_format(entry, self._palette_view_preset_id())
+            land_format(entry, "palette_preset_id", preset_id, self._registry)
 
     def _palette_import_preset_id(self) -> str:
         """The format a palette *file* is read with (the dock's Import as…).
@@ -1265,7 +1271,13 @@ class InterpretationMixin(_Host):
         # The doc still holds the outgoing interpretation here (only the combo
         # has moved), so the undo state reads straight off it.
         old_preset = self._doc.pixel_config.interpret_preset_id
-        before = (old_preset, self._recorded_byte_position(), self._palette_row.value())
+        before = (
+            wanted_id(entry.session, "pixel_preset_id", old_preset)
+            if entry.session is not None
+            else old_preset,
+            self._recorded_byte_position(),
+            self._palette_row.value(),
+        )
         preset_id = self._pixel_preset_id()
         # Rebuild from the entry, not the old config: a slice keeps its bounds
         # and codec ids, and a file re-derives its container.
@@ -1396,6 +1408,24 @@ class InterpretationMixin(_Host):
         self._refresh_view()
         self._retile_bound_maps(entry, preset_id)
         return True
+
+    def _land_pixel_format(
+        self,
+        preset_id: str,
+        byte_position: int,
+        preloaded: pipeline.PixelData | None,
+        palette_row: int,
+    ) -> None:
+        """Land a pixel-format step, either direction: the format it names, or
+        that format's stand-in where it is not installed."""
+        used = usable_id("pixel_preset_id", preset_id, self._registry)
+        if not self._apply_pixel_config(
+            used, byte_position, preloaded, palette_row=palette_row
+        ):
+            return
+        entry = self._workspace.current
+        if entry is not None and entry.session is not None:
+            land_format(entry.session, "pixel_preset_id", preset_id, self._registry)
 
     def _retile_bound_maps(self, entry: Entry, preset_id: str) -> None:
         """Re-read the maps drawing from ``entry`` now its format is ``preset_id``.

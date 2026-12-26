@@ -317,7 +317,7 @@ def test_navigation_keys_do_nothing_on_a_tilemap(qtbot, tmp_path) -> None:
     steps = window._undo_stack.count()
 
     for move in (
-        lambda: window._nav_rows(window._row_step()),
+        lambda: window._nav_rows(1),
         lambda: window._nav_tiles(1),
         window._nav_end,
         lambda: window._nav_bytes(1),

@@ -440,6 +440,9 @@
         "tilemap",
         "palette"
       ],
+      "container.riff-palette": [
+        "palette"
+      ],
       "container.scgcad-cgx": [
         "pixels",
         "tilemap"
@@ -576,7 +579,51 @@
       ]
     },
     "reshape": {
+      "reshape.3ds-tiled-16bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.3ds-tiled-24bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.3ds-tiled-32bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.3ds-tiled-4bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.3ds-tiled-8bpp": [
+        "pixels",
+        "tilemap"
+      ],
       "reshape.deinterleave-nibbles": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.gc-blocks-16bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.gc-blocks-4bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.gc-blocks-8bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.morton-16bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.morton-32bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.morton-8bpp": [
         "pixels",
         "tilemap"
       ],
@@ -621,6 +668,22 @@
         "tilemap"
       ],
       "reshape.ps2-psmt8-w64": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.psp-swizzle-16bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.psp-swizzle-32bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.psp-swizzle-4bpp": [
+        "pixels",
+        "tilemap"
+      ],
+      "reshape.psp-swizzle-8bpp": [
         "pixels",
         "tilemap"
       ],
@@ -721,6 +784,7 @@
       "preset.palette.rgba5551-be",
       "preset.palette.rgba8888",
       "preset.palette.rgba8888-ps2",
+      "preset.palette.rgbx8888",
       "preset.palette.sms-6bpp",
       "preset.palette.ws-gray"
     ],

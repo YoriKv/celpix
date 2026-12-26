@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from celpix.core.arrangement import compose_window
+from celpix.core.arrangement import BlockLayout, WindowShape, compose_window
 from celpix.core.document import Document
 from celpix.core.index_grid import IndexGrid
 from celpix.core.palette import Palette
@@ -68,6 +68,10 @@ def _doc(n_tiles: int) -> Document:
     )
 
 
+def _window(columns: int, rows: int) -> WindowShape:
+    return WindowShape(BlockLayout(columns), rows)
+
+
 def test_tile_count_derives_from_bytes() -> None:
     assert _doc(10).tile_count == 10
     assert _doc(0).tile_count == 0
@@ -98,10 +102,10 @@ def test_window_bytes_zero_pads_a_trailing_partial_tile() -> None:
 def test_clamp_tile_offset_stops_at_the_last_full_page() -> None:
     doc = _doc(100)
     # 4 cols x 4 rows = 16-tile page; last valid top-left is 100 - 16 = 84.
-    assert doc.clamp_tile_offset(0, 4, 4) == 0
-    assert doc.clamp_tile_offset(84, 4, 4) == 84
-    assert doc.clamp_tile_offset(999, 4, 4) == 84
-    assert doc.clamp_tile_offset(-5, 4, 4) == 0
+    assert doc.clamp_tile_offset(0, _window(4, 4)) == 0
+    assert doc.clamp_tile_offset(84, _window(4, 4)) == 84
+    assert doc.clamp_tile_offset(999, _window(4, 4)) == 84
+    assert doc.clamp_tile_offset(-5, _window(4, 4)) == 0
 
 
 def test_clamp_tile_offset_keeps_the_last_page_on_a_row_boundary() -> None:
@@ -109,18 +113,18 @@ def test_clamp_tile_offset_keeps_the_last_page_on_a_row_boundary() -> None:
     # The exact bound (103 - 16 = 87) would start the last page three tiles into
     # a row, sliding every column across — and under the 2D walk re-cutting the
     # whole window from a mid-stripe origin. It rounds up to the row instead.
-    assert doc.clamp_tile_offset(999, 4, 4) == 88
+    assert doc.clamp_tile_offset(999, _window(4, 4)) == 88
     # Rounding up never scrolls into all-blank space: the last row still holds
     # tiles (88 + 15 rows... the 4th row of the page starts at tile 100 < 103).
-    assert doc.clamp_tile_offset(999, 4, 4) + 3 * 4 < doc.tile_count
+    assert doc.clamp_tile_offset(999, _window(4, 4)) + 3 * 4 < doc.tile_count
     # Byte-space moves land on the same page.
-    assert doc.clamp_byte_position(10**6, 4, 4) == (88, 0)
+    assert doc.clamp_byte_position(10**6, _window(4, 4)) == (88, 0)
 
 
 def test_clamp_tile_offset_small_file_pins_to_zero() -> None:
     doc = _doc(10)
     # A window bigger than the file can only sit at the top.
-    assert doc.clamp_tile_offset(5, 8, 8) == 0
+    assert doc.clamp_tile_offset(5, _window(8, 8)) == 0
 
 
 def test_window_bytes_nudge_shifts_the_grid_and_pads_the_tail() -> None:
@@ -136,4 +140,4 @@ def test_clamp_tile_offset_accounts_for_the_nudge() -> None:
     doc = _doc(100)
     # The nudged grid's trailing partial tile still counts (it renders padded):
     # 100 usable tiles, last top-left 100 - 16.
-    assert doc.clamp_tile_offset(999, 4, 4, nudge=1) == 84
+    assert doc.clamp_tile_offset(999, _window(4, 4), nudge=1) == 84

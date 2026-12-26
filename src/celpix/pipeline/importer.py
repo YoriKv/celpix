@@ -8,8 +8,11 @@ pipeline never asks:
 
 1. **Which index is this color?** An indexed target can only reference the
    entries of its active palette row, so every incoming color is fitted to the
-   nearest one (:mod:`celpix.core.quantize`). A direct-color target skips this —
-   it stores colors, and its codec's masks do the narrowing.
+   nearest one (:mod:`celpix.core.quantize`). An image that is itself indexed
+   keeps each index whose color the row holds at that same slot, so a color the
+   row repeats stays on the slot it was drawn with
+   (:func:`import_indexed_image`). A direct-color target skips all of this — it
+   stores colors, and its codec's masks do the narrowing.
 2. **Where do the tiles start and stop?** The image is one rectangle; the model
    is a linear stream of fixed-size tiles. It is cut on the tile grid in screen
    reading order (row-major), because an image is *pixels* — it says what the
@@ -23,12 +26,14 @@ The result is a list of tiles, a report of how lossy the fit was, and how far
 into each edge tile the image reached — the caller merges the uncovered
 remainder with what the file already holds (:func:`merge_uncovered`), encodes
 through the document's codec and splices the bytes. Qt-free: converting a
-``QImage`` into the :class:`ArgbGrid` this takes is the ``ui`` side's job, so
-the same entry point serves a file importer that never touches Qt.
+``QImage`` into the grid each entry point takes is the ``ui`` side's job, so
+the same entry points serve a file importer that never touches Qt.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from celpix.core import ceil_div
@@ -99,22 +104,82 @@ def import_argb(source: ArgbGrid, target: ImportTarget) -> ImportedTiles:
     a picture, never a storage run. A direct-color target skips quantization
     entirely and carries the ARGB pixels through.
     """
-    columns = ceil_div(source.width, target.tile_width) if source.width else 0
-    rows = ceil_div(source.height, target.tile_height) if source.height else 0
-    if not columns or not rows:
-        return ImportedTiles([], 0, 0, QuantizeReport())
-    coverage = tuple(
-        split_coverage(
-            source.width, source.height, target.tile_width, target.tile_height
-        )
+    if target.direct_color:
+        return _cut(source, QuantizeReport(), target)
+    grid, report = quantize_grid(source, target)
+    return _cut(grid, report, target)
+
+
+def import_indexed_image(
+    source: IndexGrid, table: Sequence[int], target: ImportTarget
+) -> ImportedTiles:
+    """Fit a palette image — its own indices and ARGB color ``table`` — into
+    ``target``'s tiles, keeping its indices where they already mean the same.
+
+    A palette row often holds one color in several slots, and a game addresses
+    those slots separately. Matching by color alone would move every such pixel
+    to the first of them, so an index stays put when the target holds its color
+    at the same slot. Any other index goes where :func:`import_argb` would put
+    its color. ``target`` must be an indexed one: a direct-color target has no
+    slots to keep, so its caller hands the picture to :func:`import_argb`.
+    """
+    grid, report = _refit_indices(source, table, target)
+    return _cut(grid, report, target)
+
+
+def _refit_indices(
+    source: IndexGrid, table: Sequence[int], target: ImportTarget
+) -> tuple[IndexGrid, QuantizeReport]:
+    """:func:`quantize_grid` for a palette image: decided once per index."""
+    counts = Counter(source.data)
+    # The same "no alpha anywhere means opaque" reading as quantize_grid, taken
+    # from the entries the pixels use: an unused clear entry says nothing.
+    ignore_alpha = not any(table[index] >> 24 for index in counts)
+    matcher = ColorMatcher(target.colors, ignore_alpha=ignore_alpha)
+    remap = bytearray(256)
+    exact_pixels = 0
+    # Per color rather than per index, since the report counts distinct colors.
+    # Exact only if every index holding the color was.
+    exact_by_color: dict[int, bool] = {}
+    for index, pixels in counts.items():
+        argb = table[index]
+        if index < len(target.colors) and _same_color(argb, target.colors[index]):
+            new_index, exact = index, True
+        else:
+            new_index, exact = matcher.match(argb)
+        remap[index] = new_index
+        exact_pixels += pixels if exact else 0
+        exact_by_color[argb] = exact_by_color.get(argb, True) and exact
+    grid = IndexGrid(source.width, source.height, source.data.translate(remap))
+    return grid, QuantizeReport(
+        pixels=len(source.data),
+        exact_pixels=exact_pixels,
+        source_colors=len(exact_by_color),
+        exact_colors=sum(exact_by_color.values()),
     )
-    grid, report = (
-        (source, QuantizeReport())
-        if target.direct_color
-        else quantize_grid(source, target)
+
+
+def _same_color(a: int, b: int) -> bool:
+    """Whether two ARGB colors draw the same: equal RGB, and both clear or both
+    drawn. Alpha is a category here, as it is in :mod:`celpix.core.quantize`."""
+    return a & 0xFFFFFF == b & 0xFFFFFF and (a >> 24 == 0) == (b >> 24 == 0)
+
+
+def _cut(
+    grid: ArgbGrid | IndexGrid, report: QuantizeReport, target: ImportTarget
+) -> ImportedTiles:
+    """An already fitted image as tiles in screen reading order, with how much
+    of each tile it covered."""
+    if not grid.width or not grid.height:
+        return ImportedTiles()
+    tile_size = target.tile_width, target.tile_height
+    return ImportedTiles(
+        tiles=split_grid(grid, *tile_size),
+        columns=ceil_div(grid.width, target.tile_width),
+        rows=ceil_div(grid.height, target.tile_height),
+        report=report,
+        coverage=tuple(split_coverage(grid.width, grid.height, *tile_size)),
     )
-    tiles = split_grid(grid, target.tile_width, target.tile_height)
-    return ImportedTiles(tiles, columns, rows, report, coverage)
 
 
 def merge_uncovered(tile, base, covered: tuple[int, int] | None):

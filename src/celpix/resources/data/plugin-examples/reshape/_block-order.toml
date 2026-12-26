@@ -1,0 +1,73 @@
+# Example preset: `reshape.block-order` — a texture stored block by block.
+#
+# To use: copy, remove the leading "_", edit, press F5. "_" files are ignored and
+# rewritten at startup. Presets are data: nothing executes and no confirmation
+# is asked. `engine_id` selects the reshape engine; this folder has one example
+# for each (see _bitswap.toml, _data-lut.toml, _ps2-gs-swizzle.toml,
+# _split-parts.toml). For a reordering none of them expresses, _example.py.
+#
+# ENGINE
+#   Consoles from the PSP and GameCube on read textures in small blocks, and
+#   games store them that way: one block's pixels, then the next block's, left
+#   to right and top to bottom. Read as rows the picture is cut into strips. The
+#   engine puts the pixels back in rows; save puts them back in blocks.
+#
+#   Slice exactly the texture's pixels, without its header, its palette or its
+#   smaller mipmap levels. A slice that is not a whole texture is refused.
+#
+# SHIPPED PRESETS ON THIS ENGINE
+#   psp-swizzle-4bpp    32x8 blocks, rows inside
+#   psp-swizzle-8bpp    16x8 blocks, rows inside
+#   psp-swizzle-16bpp   8x8 blocks, rows inside
+#   psp-swizzle-32bpp   4x8 blocks, rows inside
+#   3ds-tiled-4bpp      8x8 blocks, Morton inside, low nibble first
+#   3ds-tiled-8bpp      8x8 blocks, Morton inside
+#   3ds-tiled-16bpp     8x8 blocks, Morton inside
+#   3ds-tiled-24bpp     8x8 blocks, Morton inside
+#   3ds-tiled-32bpp     8x8 blocks, Morton inside
+#   gc-blocks-4bpp      8x8 blocks, rows inside, high nibble first
+#   gc-blocks-8bpp      8x4 blocks, rows inside
+#   gc-blocks-16bpp     4x4 blocks, rows inside
+#   morton-8bpp         the whole texture in Morton order
+#   morton-16bpp        the whole texture in Morton order
+#   morton-32bpp        the whole texture in Morton order
+#
+# The shipped presets state no width, so they read square textures only. A copy
+# is for a texture that is not square, as here, or for another block.
+
+id = "reshape.psp-swizzle-8bpp-w256"
+name = "PSP swizzle (8bpp, 256 wide)"
+engine_id = "reshape.block-order"
+
+[params]
+
+# Required. Bits per pixel: 4, 8, 16, 24 or 32. A pixel moves whole; the order
+# of the bytes inside it is the pixel format's business.
+pixel_bits = 8
+
+# The texture's width in pixels. The height is whatever the slice's length makes
+# it. Left out, the texture is square.
+width = 256
+
+# The block's size in pixels. The texture must be whole blocks both ways. Leave
+# both out, with inner = "morton", for a texture that is one Morton curve; a
+# texture that is not square is then squares of its shorter side, one after
+# another along the longer.
+block_width = 16
+block_height = 8
+
+# Required. The order of the pixels inside a block: "rows", or "morton", which
+# takes the bits of x and y in turn. A Morton block's sides are powers of two; if
+# they differ, it is squares of the shorter side, one after another along the
+# longer.
+inner = "rows"
+
+# Read only when inner = "morton". Which coordinate takes bit 0 of the index: "x"
+# (the default; the second pixel is to the right of the first) or "y" (it is
+# below). The wrong one draws each block mirrored across its diagonal.
+# morton_first = "x"
+
+# Read only when pixel_bits = 4. Which half of a byte is the earlier pixel, "low"
+# (the default) or "high". The bytes handed to the pixel format keep the same
+# convention, so pick a 4bpp format that matches.
+# first_nibble = "low"

@@ -152,8 +152,8 @@ class Registry:
         substitutes a real format (:data:`~celpix.plugins.base.STAGE_DEFAULT_PRESET`)
         and the substitution is almost certainly wrong. That makes it something to
         report and not merely absorb: the caller compares the answer against what
-        it asked for and tells the user which format is missing
-        (:func:`~celpix.project.workspace.repair_presets`).
+        it asked for, records what was wanted and tells the user which format is
+        missing (:func:`~celpix.project.workspace.repair_presets`).
 
         The stand-in is checked to be registered too, and any preset of the stage
         is taken over one that isn't: a registry assembled without the built-ins

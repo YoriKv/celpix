@@ -31,9 +31,11 @@ what it is looking at.
 
 **Twiddling** is Morton order over square blocks: `side = min(width, height)`,
 the texture is a row (or column) of `side x side` blocks along its longer axis,
-and within a block the texel index interleaves the low bits of x and y. Both
-dimensions must be powers of two. A rectangle's aspect therefore changes the
-address map, not just its extent.
+and within a block the texel index interleaves the low bits of x and y, **y taking
+bit 0**: storage runs down before it runs across. MAME's ``sega/powervr2.cpp``
+reads it the same way (``dilated1[x] + dilated0[y]``). Giving bit 0 to x instead
+mirrors every texture across its diagonal. Both dimensions must be powers of two.
+A rectangle's aspect therefore changes the address map, not just its extent.
 
 **The LZSS wrapper is folded in.** A "CPR" texture is the same chunk behind the
 size-prefixed ring LZSS (:mod:`~celpix.plugins.builtins.lzss_ring`), and reading
@@ -63,6 +65,7 @@ from celpix.core.context import (
 )
 from celpix.core.errors import Stage
 from celpix.core.notices import inform, warn
+from celpix.plugins._texel_order import block_order
 from celpix.plugins.base import PluginInfo
 from celpix.plugins.builtins import lzss_ring
 
@@ -150,35 +153,14 @@ def _twiddle_map(width: int, height: int) -> tuple[int, ...]:
 
     Built once per size and cached: a texture is decoded on every view refresh,
     and recomputing a million Morton indices per repaint is the difference
-    between instant and unusable. The bit-spread table costs `side` entries and
-    turns each index into two lookups and an or.
+    between instant and unusable.
     """
     if not (_is_power_of_two(width) and _is_power_of_two(height)):
         raise _fail(
             f"twiddled textures must have power-of-two dimensions; got {width}x{height}"
         )
     side = min(width, height)
-    spread = [0] * side
-    for value in range(side):
-        bits = 0
-        for bit in range(value.bit_length()):
-            bits |= ((value >> bit) & 1) << (2 * bit)
-        spread[value] = bits
-
-    block = side * side
-    wide = width >= height
-    out = [0] * (width * height)
-    for y in range(height):
-        row = y * width
-        # The long axis is cut into `side`-wide square blocks; Morton order runs
-        # inside one block, and whole blocks follow each other in sequence.
-        tile = 0 if wide else (y // side) * block
-        odd_bits = spread[y if wide else y % side] << 1
-        for x in range(width):
-            if wide:
-                tile = (x // side) * block
-            out[row + x] = tile + (spread[x % side if wide else x] | odd_bits)
-    return tuple(out)
+    return tuple(block_order(width, height, side, side, morton=True, x_first=False))
 
 
 def untwiddle(values: list[int], width: int, height: int) -> list[int]:
@@ -292,13 +274,27 @@ def _level_bytes(chunk: PvrChunk, width: int, height: int) -> int:
     return pixels * chunk.texel_bytes
 
 
+def _small_vq_entries(width: int, mipmapped: bool) -> int:
+    """Codebook entries a Small VQ texture of this width has.
+
+    A mipmapped one has more at the same width, not in proportion to its texels.
+    """
+    if width <= 16:
+        return 16
+    if width <= 32:
+        return 64 if mipmapped else 32
+    if width <= 64:
+        return 256 if mipmapped else 128
+    return 256
+
+
 def _vq_codebook_bytes(chunk: PvrChunk, payload_len: int) -> int:
     """Size of the codebook at the front of a VQ payload.
 
     Full VQ is a fixed 256 entries. Small VQ scales its codebook with the
     texture, and for the non-mipmapped case the payload's own size gives it away
     exactly (everything that is not the index map); mipmapped payloads carry the
-    smaller levels in between, so there the entry count is derived instead.
+    smaller levels in between, so there the entry count comes from the width.
     """
     blocks = max(1, chunk.width // 2) * max(1, chunk.height // 2)
     if chunk.data_format in (0x03, 0x04):
@@ -307,7 +303,7 @@ def _vq_codebook_bytes(chunk: PvrChunk, payload_len: int) -> int:
         remainder = payload_len - blocks
         if remainder > 0 and remainder % 8 == 0:
             return remainder
-    return min(256, max(1, (chunk.width * chunk.height) // 32)) * 8
+    return _small_vq_entries(chunk.width, chunk.is_mipmapped) * 8
 
 
 def base_level_range(chunk: PvrChunk, payload_len: int) -> tuple[int, int]:
@@ -365,9 +361,9 @@ def _pack_indices(values: list[int], pal4: bool) -> bytes:
 def _decode_vq(chunk: PvrChunk, payload: bytes) -> bytes:
     """Expand a VQ index map through its codebook into full 16-bit texels.
 
-    Each codebook entry is one 2x2 texel block stored TL, TR, BL, BR; the index
-    map carries one byte per block, itself twiddled over the half-size block
-    grid.
+    Each codebook entry is one 2x2 texel block stored TL, BL, TR, BR, which is
+    the twiddle order carried down to the last bit of x and y; the index map
+    carries one byte per block, itself twiddled over the half-size block grid.
     """
     codebook_bytes = _vq_codebook_bytes(chunk, len(payload))
     block_w = max(1, chunk.width // 2)
@@ -393,9 +389,9 @@ def _decode_vq(chunk: PvrChunk, payload: bytes) -> bytes:
         y = (block // block_w) * 2
         top = y * chunk.width + x
         out[top] = codebook[entry]
-        out[top + 1] = codebook[entry + 1]
+        out[top + 1] = codebook[entry + 2]
         bottom = top + chunk.width
-        out[bottom] = codebook[entry + 2]
+        out[bottom] = codebook[entry + 1]
         out[bottom + 1] = codebook[entry + 3]
     return _pack_texels(out, 2)
 

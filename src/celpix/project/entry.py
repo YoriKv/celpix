@@ -30,6 +30,7 @@ from celpix.plugins.base import (
     FileRef,
 )
 from celpix.project.inputs import InputBinding
+from celpix.project.standins import StandIn, StandInView
 
 if TYPE_CHECKING:
     from celpix.plugins.registry import Registry
@@ -578,6 +579,12 @@ class EntrySession:
     # inherited one (:func:`~celpix.project.documents.apply_pixel_preset_hint`).
     # Never persisted, and gone with the first capture.
     inherited: bool = False
+    # Which of the format ids above stand in for one that is not installed, by
+    # field name, and where the view stood under the format that sized it
+    # (:mod:`celpix.project.standins`). Never persisted: the project file names
+    # the wanted format instead.
+    stand_ins: dict[str, StandIn] = field(default_factory=dict)
+    stand_in_view: StandInView | None = None
 
     def __post_init__(self) -> None:
         # PaletteMode is str-valued so it persists as itself, which makes a bare
@@ -881,6 +888,10 @@ class Entry:
     # project state that no file states (`docs/design/tilemap-entry.md` §3).
     tile_source: TileSource | None = None
     tilemap_preset_id: str | None = None
+    # Which of this entry's own format ids (``palette_preset_id``,
+    # ``tilemap_preset_id``) stand in for one that is not installed
+    # (:mod:`celpix.project.standins`). Session state, never persisted.
+    stand_ins: dict[str, StandIn] = field(default_factory=dict)
     # The next four are **PIXELS entries**, unlike everything around them: the
     # **font alphabet**, which says what this entry's tiles spell for a
     # **fontmap** drawn through them (``docs/design/fontmap-entry.md`` §3). It

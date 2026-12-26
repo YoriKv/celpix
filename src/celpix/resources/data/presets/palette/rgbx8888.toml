@@ -1,0 +1,15 @@
+# RGBX8888 — file bytes R, G, B and a fourth that is not color.
+# The entry of a Windows palette file (RIFF `PAL `), whose fourth byte holds
+# usage flags and is normally 0. Read as `rgba8888` that 0 would be an alpha
+# and every color would be transparent; here every entry is opaque and a newly
+# encoded one stores 0.
+# See docs/graphics-formats-reference/implementation-guide.md §4.
+id = "preset.palette.rgbx8888"
+name = "RGBX8888 (bytes R,G,B,unused)"
+engine_id = "codec.palette.mask"
+category = "Generic"
+
+[params]
+bytes_per_entry = 4
+byte_order = "little"
+fields = ".... .... bbbb bbbb gggg gggg rrrr rrrr"

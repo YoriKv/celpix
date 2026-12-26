@@ -116,6 +116,9 @@ class PaletteState:
     # bytes, but a pathway config has nowhere to put an *entry*, so undoing a
     # re-pick would leave the binding on whichever source was chosen last.
     source_entry: Entry | None = None
+    # The format ``preset_id`` stood in for when this was captured, or empty. A
+    # step back lands that one where it has since been installed.
+    stands_for: str = ""
 
 
 class _StateCommand(QUndoCommand):
@@ -960,9 +963,7 @@ class PixelConfigCommand(_CurrentEntryCommand):
     def _apply(self, state: tuple[str, int, int]) -> None:
         preloaded, self._pending = self._pending, None
         preset_id, position, palette_row = state
-        self._window._apply_pixel_config(
-            preset_id, position, preloaded=preloaded, palette_row=palette_row
-        )
+        self._window._land_pixel_format(preset_id, position, preloaded, palette_row)
 
 
 class PaletteCommand(_CurrentEntryCommand):
@@ -985,7 +986,7 @@ class PaletteCommand(_CurrentEntryCommand):
         super().__init__(window, entry, text, before, after)
 
     def _apply(self, state: PaletteState) -> None:
-        self._window._apply_palette_state(state)
+        self._window._land_palette_state(state)
 
 
 class ColorEditCommand(QUndoCommand):

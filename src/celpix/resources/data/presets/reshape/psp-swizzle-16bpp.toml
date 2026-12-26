@@ -1,0 +1,15 @@
+# A swizzled 16bpp PSP texture: blocks of 16 bytes by 8 rows, 8x8 pixels at
+# this depth, with plain rows inside. Read as rows it draws as short strips.
+# Reads a square texture, sized by the slice: slice exactly its pixels. For one
+# that is not square, copy the example preset and state its width
+# (docs/design/reshape-stage.md §11).
+id = "reshape.psp-swizzle-16bpp"
+name = "PSP swizzle (16bpp, square)"
+engine_id = "reshape.block-order"
+category = "Sony"
+
+[params]
+pixel_bits = 16
+block_width = 8
+block_height = 8
+inner = "rows"

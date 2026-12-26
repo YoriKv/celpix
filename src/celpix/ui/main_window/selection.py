@@ -67,6 +67,12 @@ from celpix.ui.widgets import (
 SELECTION_SHAPE_KEY = "view/selection_shape"
 
 
+def _step_label(verb: str, step: str) -> str:
+    """The Undo/Redo menu label for a pending ``step``, as plain text: an "&" in
+    it is doubled so it is drawn rather than taken as a shortcut marker."""
+    return f"{verb} {step.replace('&', '&&')}" if step else verb
+
+
 class SelectionShape(Enum):
     """What the two slots of a canvas drag describe. ``value`` is the stable
     string persisted in app settings.
@@ -126,6 +132,12 @@ class SelectionMixin(_Host):
         undo.triggered.connect(self._undo_step)
         redo.triggered.connect(self._redo_step)
         self._undo_action, self._redo_action = undo, redo
+        # A step is often named after a file ("open R&D.sfc"), and action text
+        # reads "&" as a shortcut marker. Connected after the stack's own slot,
+        # so each rewrite of the label is followed by this one.
+        # Methods of the window, so the connections end with it and its actions.
+        self._undo_stack.undoTextChanged.connect(self._relabel_undo)
+        self._undo_stack.redoTextChanged.connect(self._relabel_redo)
         # The stack rewrites these labels to name the pending command ("Undo
         # Paste"), which reads as noise in the shortcut guide - pin the plain
         # name for it (see celpix.ui.help_dialogs).
@@ -178,6 +190,12 @@ class SelectionMixin(_Host):
         if clip is not None:
             clip.dataChanged.connect(self._sync_edit_actions)
         menu.aboutToShow.connect(self._sync_edit_actions)
+
+    def _relabel_undo(self, step: str) -> None:
+        self._undo_action.setText(_step_label("Undo", step))
+
+    def _relabel_redo(self, step: str) -> None:
+        self._redo_action.setText(_step_label("Redo", step))
 
     def _build_clipboard_actions(self) -> None:
         """Create the Cut/Copy/Paste/Clear/Select All and Import from PNG actions.

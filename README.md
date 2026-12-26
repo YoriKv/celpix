@@ -75,6 +75,9 @@ celpix                          # open the editor
 celpix game.celpix              # open a project
 celpix game.sfc tiles.bin       # open one or more files
 celpix -t tilemap screen.bin    # -t/--type: pixels, tilemap or palette
+celpix --export out game.celpix # export every graphic as PNGs to ./out/
+celpix --import out game.celpix # import the edited PNGs and save
+celpix --trust-plugins ...      # with --export/--import: approve code plugins
 ```
 
 A file's format is automatically detected if possible `-t` is for raw data that

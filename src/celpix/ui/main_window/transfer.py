@@ -3,9 +3,10 @@
 Export renders an entry through its own codec and palette, and can act on an
 entry that was never shown - the window loads it on demand. Import is the
 reverse and shares the clipboard's pathway
-(:mod:`celpix.pipeline.importer`), so an image arrives identically whether it
-came off disk or through a paste: quantized to the active palette row, cut on the
-view's arrangement, stamped as a block. A tilemap takes an image as a pixel-mode
+(:mod:`celpix.pipeline.importer`), so an image is fitted to the active palette
+row, cut into tiles and stamped as a block whether it came off disk or through a
+paste. An indexed PNG additionally keeps its own indices where the row holds the
+same colors at them. A tilemap takes an image as a pixel-mode
 paste instead - a floating selection whose pixels land in the bound tiles.
 
 Drag-and-drop lives here because a drop is a transfer too, and it decides *what
@@ -17,6 +18,7 @@ pixel data.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -38,9 +40,11 @@ from celpix.project.workspace import (
     Entry,
     EntryKind,
     Workspace,
+    data_missing,
     entry_export_name,
     export_basename,
     exportable_entries,
+    load_failed,
 )
 from celpix.ui import export, render_bridge
 from celpix.ui.main_window.palette_source import PALETTE_EXTENSIONS
@@ -54,6 +58,23 @@ if TYPE_CHECKING:
     from celpix.ui.main_window.window import MainWindow as _Host
 else:
     _Host = object
+
+
+@dataclass
+class BulkExport:
+    """What a bulk export did: each entry with the file it was written to, and
+    each one that was not, with the reason."""
+
+    written: list[tuple[Entry, str]] = field(default_factory=list)
+    failed: list[tuple[Entry, str]] = field(default_factory=list)
+
+
+def load_problem(entry: Entry) -> str:
+    """Why ``entry`` has no document, in one line."""
+    failure = load_failed(entry)
+    if failure is not None:
+        return failure.summary.split("\n", 1)[0]
+    return f"file not found: {entry.path}" if data_missing(entry) else "not loaded"
 
 
 class TransferMixin(_Host):
@@ -385,63 +406,85 @@ class TransferMixin(_Host):
         raw: bool = False,
         name: Callable[[Entry], str] = export_basename,
     ) -> None:
-        """Render each of ``entries`` to ``folder``/<name>.png and summarize -
-        or, with ``raw``, dump its decoded bytes to ``folder``/<name>.bin.
-
-        Basenames are de-duplicated within the run (two slices of one file can
-        share a name), and each entry is loaded quietly on demand - a
-        never-activated one has no document yet. Every failure (won't load, won't
-        decode, won't write) is collected and reported once at the end rather than
-        as a dialog per bad entry."""
-        used: set[str] = set()
-        written = 0
-        failed: list[str] = []
-        for entry in entries:
-            if entry.doc is None and not self._load_entry(entry, quiet=True):
-                failed.append(entry.name)
-                continue
-            base = self._unique_export_name(name(entry), used)
-            if raw:
-                try:
-                    export.save_raw(entry.doc, str(Path(folder) / f"{base}.bin"))
-                except OSError:
-                    failed.append(entry.name)
-                else:
-                    written += 1
-                continue
-            try:
-                image = export.document_image(entry.doc, self._registry)
-            except PipelineError:
-                failed.append(entry.name)
-                continue
-            try:
-                export.save_png(image, str(Path(folder) / f"{base}.png"))
-            except OSError:
-                failed.append(entry.name)
-            else:
-                written += 1
+        """Export ``entries`` into ``folder`` (:meth:`_export_to_folder`) and say
+        how it went: a count on the status bar, and every failure in one dialog at
+        the end rather than a dialog per bad entry."""
+        done = self._export_to_folder(entries, folder, raw=raw, name=name)
         noun = "file(s)" if raw else "image(s)"
-        message = f"Exported {written} {noun} to {folder}."
-        if failed:
-            message += f" {len(failed)} could not be exported."
+        message = f"Exported {len(done.written)} {noun} to {folder}."
+        if done.failed:
+            message += f" {len(done.failed)} could not be exported."
         self.statusBar().showMessage(message)
-        if failed:
+        if done.failed:
             self._alert(
-                f"{len(failed)} item(s) could not be exported: unreadable, or their "
-                "codec failed.",
+                f"{len(done.failed)} item(s) could not be exported: unreadable, or "
+                "their codec failed.",
                 title="celPix - export",
-                detail="\n".join(failed),
+                detail="\n".join(entry.name for entry, _why in done.failed),
             )
+
+    def _export_to_folder(
+        self,
+        entries: list[Entry],
+        folder: str,
+        *,
+        raw: bool = False,
+        name: Callable[[Entry], str] = export_basename,
+    ) -> BulkExport:
+        """Render each of ``entries`` to ``folder``/<name>.png - or, with ``raw``,
+        dump its decoded bytes to ``folder``/<name>.bin - and return what
+        happened, reporting nothing.
+
+        Each entry is loaded quietly on demand - a never-activated one has no
+        document yet."""
+        done = BulkExport()
+        for entry, base in self._export_names(entries, name):
+            if entry.doc is None and not self._load_entry(entry, quiet=True):
+                done.failed.append((entry, load_problem(entry)))
+                continue
+            path = str(Path(folder) / f"{base}{'.bin' if raw else '.png'}")
+            try:
+                if raw:
+                    export.save_raw(entry.doc, path)
+                else:
+                    image = export.document_image(entry.doc, self._registry)
+                    export.save_png(image, path)
+            except (PipelineError, OSError) as exc:
+                done.failed.append((entry, str(exc)))
+            else:
+                done.written.append((entry, path))
+        return done
+
+    @classmethod
+    def _export_names(
+        cls, entries: list[Entry], name: Callable[[Entry], str] = export_basename
+    ) -> list[tuple[Entry, str]]:
+        """Each of ``entries`` with the basename a bulk export gives it,
+        de-duplicated within the run (two slices of one file can share a name).
+
+        Settled for the whole list before anything is loaded, so an entry that
+        fails still holds its name: a bulk import finds each entry's file by
+        this same list, and a name that moved with what happened to load would
+        put one entry's picture into another.
+        """
+        used: set[str] = set()
+        return [
+            (entry, cls._unique_export_name(name(entry), used)) for entry in entries
+        ]
 
     @staticmethod
     def _unique_export_name(base: str, used: set[str]) -> str:
-        """``base``, suffixed ``_2``/``_3``/… until it is unused; records it."""
+        """``base``, suffixed ``_2``/``_3``/… until it is unused; records it.
+
+        Names differing only in case count as the same one, as they do on the
+        Windows and macOS file systems, where the second would overwrite the
+        first."""
         name = base
         counter = 2
-        while name in used:
+        while name.casefold() in used:
             name = f"{base}_{counter}"
             counter += 1
-        used.add(name)
+        used.add(name.casefold())
         return name
 
     # -- image import --------------------------------------------------------
@@ -473,25 +516,32 @@ class TransferMixin(_Host):
         path = self._choose_import_png()
         if path is None:
             return
+        self._import_png_from_start(path)
+
+    def _import_png_from_start(self, path: str) -> str | None:
+        """Import ``path`` over the current entry from its first byte, returning
+        what the status line says of it, or None when nothing landed."""
+        assert self._doc is not None
         if self._doc.is_tilemap:
             # A map is always shown entire, so there is no view to move first.
-            self._float_import_png(path, (0, 0))
-            return
+            return self._float_import_png(path, (0, 0))
         # Read and checked before the view moves: the move is an undo step of its
         # own, and an import refused after it would leave that step behind with
         # nothing to show for it.
         incoming = self._read_import_png(path)
         if incoming is None:
-            return
+            return None
         # The destination has to be on screen to land on it, and the move there
         # and the import are one gesture - one Ctrl+Z. Only a real move takes the
-        # macro, since an empty one would still land on the stack as a step.
-        moving = self._offset != 0
+        # macro, since an empty one would still land on the stack as a step. The
+        # byte nudge goes to 0 with the offset: an export starts at the first
+        # byte, so an image laid on a shifted grid would not read back.
+        moving = (self._offset, self._nudge) != (0, 0)
         if moving:
             self._undo_stack.beginMacro("import image")
         try:
-            self._set_offset(0)
-            self._land_import_png(self._offset, path, incoming)
+            self._set_offset(0, 0)
+            return self._land_import_png(self._offset, path, incoming)
         finally:
             if moving:
                 self._undo_stack.endMacro()
@@ -570,7 +620,7 @@ class TransferMixin(_Host):
 
     def _float_import_png(
         self, path: str, position: tuple[int, int] | None = None
-    ) -> None:
+    ) -> str | None:
         """Bring the image at ``path`` into a tilemap as pasted pixels.
 
         Exactly what copying the PNG and pasting it in pixel mode does: the image
@@ -584,33 +634,35 @@ class TransferMixin(_Host):
         Pixel mode is switched on first — a float lives only there — but only
         once the image has been read, so a refused import leaves the mode alone.
         ``position`` is the float's top-left; without one it arrives centred on
-        the view, as a paste does.
+        the view, as a paste does. Returns what the status line says of it, or
+        None when the image was refused.
         """
         assert self._doc is not None
         image = self._load_import_image(path)
         if image is None:
-            return
+            return None
         if image.width() == 0 or image.height() == 0:
             self._say_nothing_to_import(path)
-            return
+            return None
         region, report = self._fit_pixel_region(
             render_bridge.argb_grid_from_image(image)
         )
         self._set_edit_mode(EditMode.PIXEL)
         self._float_region(region, "import image", position)
         note = self._fit_note(report)
-        self.statusBar().showMessage(
+        message = (
             f"Imported {Path(path).name} as a floating selection"
             + (f" - {note}" if note else "")
             + ". Drag to place; Esc sets it down."
         )
+        self.statusBar().showMessage(message)
+        return message
 
     def _import_png_at(self, anchor: int, path: str) -> None:
         """Fit the image at ``path`` into this view and stamp it from ``anchor``.
 
-        The same import pathway a cross-application paste uses, so an image
-        arrives identically whether it came through the clipboard or off disk:
-        quantized to the active palette row, cut on the tile grid in reading
+        The same import pathway a cross-application paste uses: fitted to the
+        active palette row (:meth:`_read_import_png`), cut on the tile grid in reading
         order, and stamped as the picture it shows - the view's arrangement
         decides which stored tile each cell of it lands in, as if the pixels
         had been painted by hand. Pixels the image doesn't cover - the
@@ -633,13 +685,29 @@ class TransferMixin(_Host):
         image = self._load_import_image(path)
         if image is None:
             return None
-        incoming = importer.import_argb(
-            render_bridge.argb_grid_from_image(image), self._import_target()
-        )
+        incoming = self._fit_import_image(image)
         if not incoming.tiles:
             self._say_nothing_to_import(path)
             return None
         return incoming
+
+    def _fit_import_image(self, image: QImage) -> importer.ImportedTiles:
+        """``image`` cut into this view's tiles and fitted to its colors.
+
+        A palette image is fitted by index, so an exported sheet comes back onto
+        the slots it left from even where the row repeats a color.
+        """
+        target = self._import_target()
+        indexed = (
+            None
+            if target.direct_color
+            else render_bridge.indexed_grid_from_image(image)
+        )
+        if indexed is None:
+            return importer.import_argb(
+                render_bridge.argb_grid_from_image(image), target
+            )
+        return importer.import_indexed_image(*indexed, target)
 
     def _load_import_image(self, path: str) -> QImage | None:
         """The image at ``path``, or None — with the reason already given — when
@@ -662,16 +730,18 @@ class TransferMixin(_Host):
 
     def _land_import_png(
         self, anchor: int, path: str, incoming: importer.ImportedTiles
-    ) -> None:
-        """Stamp an image :meth:`_read_import_png` accepted from ``anchor``, and
-        report what landed."""
+    ) -> str | None:
+        """Stamp an image :meth:`_read_import_png` accepted from ``anchor``,
+        report what landed, and return that report - None when nothing did."""
         written = self._paste_pixel_rect(anchor, incoming, "import image")
         if not written:
             self.statusBar().showMessage("Nothing imported - no room at this offset.")
-            return
+            return None
         message = f"Imported {counted(written, 'tile')} from {Path(path).name}"
         if len(incoming.tiles) > written:
             clipped = len(incoming.tiles) - written
             message += f" ({clipped} clipped at the end of the data)"
         note = self._fit_note(incoming.report)
-        self.statusBar().showMessage(message + (f" - {note}." if note else "."))
+        message += f" - {note}." if note else "."
+        self.statusBar().showMessage(message)
+        return message

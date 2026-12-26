@@ -483,6 +483,9 @@ class JumpsMixin(_Host):
                 return False
         else:
             parent.doc = state.doc
+            # The state is as old as the step, and plugins may have come or gone
+            # since: its formats are settled before it is shown.
+            self._settle_formats([parent])
         # A row names its map's layout off the cell format
         # (:meth:`~...tilemap_bar.TilemapBarMixin._apply_tilemap_binding`).
         if parent.tilemap_preset_id != kept_cells:

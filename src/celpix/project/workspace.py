@@ -115,6 +115,7 @@ from celpix.project.entry import (
 )
 from celpix.project.entrystate import (
     MissingPreset,
+    PresetRepair,
     data_missing,
     default_slice_name,
     entry_export_name,
@@ -133,6 +134,7 @@ from celpix.project.entrystate import (
     relocate_path,
     repair_presets,
     retarget_files,
+    stand_in_again,
     unavailable,
 )
 from celpix.project.folders import (
@@ -165,6 +167,7 @@ __all__ = [
     "PaletteSource",
     "ParentSliceMissing",
     "PieceSpan",
+    "PresetRepair",
     "SliceOutsideParent",
     "SliceParams",
     "SortKey",
@@ -214,6 +217,7 @@ __all__ = [
     "slice_links",
     "slice_of",
     "sorted_entries",
+    "stand_in_again",
     "swatch_preset_id",
     "swatch_session",
     "swatch_session_for",

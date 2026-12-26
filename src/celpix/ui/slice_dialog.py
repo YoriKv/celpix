@@ -100,7 +100,12 @@ from celpix.plugins.registry import Registry
 from celpix.project.workspace import SliceParams, default_slice_name
 from celpix.ui.icon_font import icon_qicon
 from celpix.ui.icons import Icon
-from celpix.ui.searchable_combo import SearchableComboBox, fill_stage_combo
+from celpix.ui.searchable_combo import (
+    SearchableComboBox,
+    fill_grouped,
+    plugin_rows,
+    with_uninstalled,
+)
 from celpix.ui.size_row import GROWTH_TIPS, UnitCountRow
 from celpix.ui.theme import WARNING_INK, set_ink
 from celpix.ui.widgets import (
@@ -346,13 +351,15 @@ class SliceDialog(QDialog):
             "split or an interleave\n"
             "Applies to the whole region, before decompression"
         )
-        fill_stage_combo(self._reshape, registry.plugins(Stage.RESHAPE), reshape_id)
 
         self._decompress = SearchableComboBox(PRESET_COMBO_WIDTH)
         self._decompress.setToolTip("Decompress with this codec on load")
-        fill_stage_combo(
-            self._decompress, registry.plugins(Stage.COMPRESSION), compression_id
-        )
+        for combo, stage, held in (
+            (self._reshape, Stage.RESHAPE, reshape_id),
+            (self._decompress, Stage.COMPRESSION, compression_id),
+        ):
+            rows = plugin_rows(registry.plugins(stage))
+            fill_grouped(combo, with_uninstalled(rows, registry, stage, held), held)
 
         self._slot_fill = CompactComboBox(SHORT_COMBO_WIDTH)
         self._slot_fill.setToolTip(

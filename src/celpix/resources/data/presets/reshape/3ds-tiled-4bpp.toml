@@ -1,0 +1,17 @@
+# A 4bpp Nintendo 3DS texture: 8x8 blocks with the pixels in Morton order
+# inside, x first. ETC1 textures are compressed blocks and not this.
+# Reads a square texture, sized by the slice: slice exactly its pixels. For one
+# that is not square, copy the example preset and state its width
+# (docs/design/reshape-stage.md §11).
+id = "reshape.3ds-tiled-4bpp"
+name = "3DS tiled (4bpp, square)"
+engine_id = "reshape.block-order"
+category = "Nintendo"
+
+[params]
+pixel_bits = 4
+block_width = 8
+block_height = 8
+inner = "morton"
+morton_first = "x"
+first_nibble = "low"

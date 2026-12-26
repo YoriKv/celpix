@@ -1,0 +1,15 @@
+# An 8bpp texture stored in one Morton (Z-order) curve, x taking bit 0 of the
+# index. Hardware that gives y bit 0 draws mirrored across the diagonal here:
+# copy the example preset and set morton_first.
+# Reads a square texture, sized by the slice: slice exactly its pixels. For one
+# that is not square, copy the example preset and state its width
+# (docs/design/reshape-stage.md §11).
+id = "reshape.morton-8bpp"
+name = "Morton order, whole texture (8bpp, square)"
+engine_id = "reshape.block-order"
+category = "Generic"
+
+[params]
+pixel_bits = 8
+inner = "morton"
+morton_first = "x"

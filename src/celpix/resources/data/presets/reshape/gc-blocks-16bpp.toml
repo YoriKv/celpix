@@ -1,0 +1,16 @@
+# A 16bpp GameCube or Wii texture (IA8, RGB565, RGB5A3, C14X2): 4x4 blocks
+# with plain rows inside. RGBA8 splits its channels and CMPR is compressed, so
+# neither is this order at any depth.
+# Reads a square texture, sized by the slice: slice exactly its pixels. For one
+# that is not square, copy the example preset and state its width
+# (docs/design/reshape-stage.md §11).
+id = "reshape.gc-blocks-16bpp"
+name = "GameCube / Wii blocks (16bpp, square)"
+engine_id = "reshape.block-order"
+category = "Nintendo"
+
+[params]
+pixel_bits = 16
+block_width = 4
+block_height = 4
+inner = "rows"

@@ -49,6 +49,7 @@ from celpix.plugins.base import (
     InputSpec,
 )
 from celpix.plugins.registry import Registry
+from celpix.project.standins import is_stood_in
 
 if TYPE_CHECKING:
     from celpix.project.workspace import Entry, Workspace
@@ -333,7 +334,10 @@ def prune_bindings(entry: Entry, registry: Registry) -> dict[str, Bindings]:
     preview binding for that codec and the preview may be set to any of them.
     Within a plugin this build has, keys it
     no longer declares go too; a plugin this build lacks keeps every key, because
-    nothing here can say which of them it still wants.
+    nothing here can say which of them it still wants. A tilemap whose cell format
+    is stood in for keeps everything for the same reason: the stand-in's engine is
+    not the one the bindings were made for, and the format that would name that
+    engine is not here to ask.
     """
     # Most entries bind nothing, and neither the stage lookups nor the import
     # below are free (PySide hooks every import, local ones included): over a
@@ -342,6 +346,8 @@ def prune_bindings(entry: Entry, registry: Registry) -> dict[str, Bindings]:
         return {}
     from celpix.project.workspace import EntryKind  # noqa: PLC0415 — circular by nature
 
+    if is_stood_in(entry, "tilemap_preset_id"):
+        return {plugin_id: dict(b) for plugin_id, b in entry.inputs.items()}
     kept: dict[str, Bindings] = {}
     live = (
         set(entry.inputs)

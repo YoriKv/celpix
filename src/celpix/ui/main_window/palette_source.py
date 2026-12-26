@@ -51,8 +51,16 @@ from celpix.pipeline.pathway import PathwayConfig
 from celpix.plugins.base import FileRef
 from celpix.plugins.detect import detect_container
 from celpix.project import documents
+from celpix.project.standins import (
+    is_stood_in,
+    land_format,
+    set_format,
+    usable_id,
+    wanted_id,
+)
 from celpix.project.workspace import (
     Entry,
+    EntrySession,
     FileStages,
     PaletteMode,
     PaletteSource,
@@ -351,8 +359,9 @@ class PaletteSourceMixin(_Host):
         session = swatch_session_for(entry, self._registry, self._palette_preset_id())
         # The dock's Format on this entry is the file's own format — the one the
         # colours just decoded with — and so is the swatch view's.
-        session.palette_preset_id = cfg.interpret_preset_id
-        session.palette_view_preset_id = cfg.interpret_preset_id
+        wanted = wanted_id(entry, "palette_preset_id", cfg.interpret_preset_id)
+        for field in ("palette_preset_id", "palette_view_preset_id"):
+            set_format(session, field, wanted, cfg.interpret_preset_id)
         pixel_cfg = self._pixel_config(entry, session.pixel_preset_id)
         pending = entry.pending_view
         width = (
@@ -773,6 +782,14 @@ class PaletteSourceMixin(_Host):
             entry.missing_palette = None
             return True
         except (PipelineError, OSError, emustate.StateError) as exc:
+            if isinstance(exc, PipelineError) and is_stood_in(
+                session, "palette_preset_id"
+            ):
+                # The bytes do not read as the stand-in, which says nothing about
+                # the format they are in: the source is kept for its return.
+                entry.missing_palette = source
+                doc.palette = self._fallback_palette()
+                return False
             session.palette_mode = PaletteMode.DEFAULT
             entry.missing_palette = None
             self._alert(
@@ -947,8 +964,14 @@ class PaletteSourceMixin(_Host):
         doc = self._palette_doc()
         assert doc is not None
         entry = self._workspace.current
+        shown = wanted = doc.palette_config.interpret_preset_id
+        for holder in self._palette_format_holders():
+            wanted = wanted_id(holder, "palette_preset_id", shown)
+            if wanted != shown:
+                break
         return PaletteState(
-            preset_id=doc.palette_config.interpret_preset_id,
+            preset_id=shown,
+            stands_for=wanted if wanted != shown else "",
             mode=self._palette_mode,
             palette=doc.palette,
             config=doc.palette_config,
@@ -957,6 +980,75 @@ class PaletteSourceMixin(_Host):
             edits=frozenset(doc.palette_edits),
             palette_row=self._palette_row.value(),
             source_entry=entry.palette_entry if entry is not None else None,
+        )
+
+    def _palette_format_holders(self) -> list[Entry | EntrySession]:
+        """What records the format of the palette on screen: the current entry's
+        session, and in File mode the palette's own entry."""
+        entry, owner = self._workspace.current, self._linked_palette_entry()
+        session = entry.session if entry is not None else None
+        return [holder for holder in (session, owner) if holder is not None]
+
+    def _land_palette_state(self, state: PaletteState) -> None:
+        """Land a palette step, either direction, in the format it wants.
+
+        A state is a snapshot, colors and all, so it is right as it stands while
+        the registry answers for its format as it did at the capture. Where the
+        format has since been installed or removed, the source is decoded again
+        under the one there is now.
+        """
+        wanted = state.stands_for or state.preset_id
+        used = usable_id("palette_preset_id", wanted, self._registry)
+        moved = used != state.preset_id
+        if moved:
+            state = self._redecoded_state(state, used)
+        self._apply_palette_state(state)
+        for holder in self._palette_format_holders():
+            land_format(holder, "palette_preset_id", wanted, self._registry)
+        if not moved or not state.mode.has_source:
+            return
+        # From the source itself, whose window is cut in the format's own units.
+        result = self._reinterpret_palette()
+        if result is not None:
+            loaded, config = result
+            self._apply_palette_state(self._with_palette(state, loaded, config))
+
+    def _redecoded_state(self, state: PaletteState, used: str) -> PaletteState:
+        """``state`` with its colors read from its own bytes in ``used``.
+
+        Never the old colors under the new format: a palette file's swatches take
+        their bytes from the colors, so that pair would rewrite the file's.
+        """
+        config = replace(state.config, interpret_preset_id=used)
+        state = replace(state, preset_id=used)
+        if not state.mode.has_source:
+            return replace(state, config=config)
+        try:
+            colors = pipeline.palette_entry_capacity(
+                len(state.base_bytes), used, self._registry
+            )
+            length = pipeline.palette_read_bytes(colors, used, self._registry)
+            data = state.base_bytes[:length]
+            source = FileRef(state.config.source.paths, data=data, data_base=0)
+            loaded = pipeline.load_palette(
+                PathwayConfig(source=source, interpret_preset_id=used), self._registry
+            )
+        except PipelineError as exc:
+            loaded, config = self._error_palette(config, exc)
+        return self._with_palette(state, loaded, config)
+
+    @staticmethod
+    def _with_palette(
+        state: PaletteState, loaded: pipeline.PaletteData, config: PathwayConfig
+    ) -> PaletteState:
+        """``state`` showing ``loaded``, with none of its unsaved color edits."""
+        return replace(
+            state,
+            palette=loaded.palette,
+            config=config,
+            ctx=loaded.ctx,
+            base_bytes=loaded.data,
+            edits=frozenset(),
         )
 
     def _apply_palette_state(self, state: PaletteState) -> None:

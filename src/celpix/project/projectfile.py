@@ -51,6 +51,7 @@ from celpix.core.sprite import FRAME_ALIGN_X, FRAME_ALIGN_Y, FRAME_SIZE_MAX, Fra
 from celpix.core.tilemap import IndexAddressing
 from celpix.core.tilerearrangement import TileRearrangement
 from celpix.pipeline.pathway import DEFAULT_SLOT_FILL, SlotFill
+from celpix.pipeline.pipeline import replace_file
 from celpix.plugins.aliases import current_id
 from celpix.plugins.base import (
     DEFAULT_PALETTE_PRESET,
@@ -78,6 +79,7 @@ from celpix.project.inputs import (
     prune_bindings,
 )
 from celpix.project.migrations import _migrated
+from celpix.project.standins import wanted_id, wanted_place
 from celpix.project.workspace import (
     CompositePiece,
     Entry,
@@ -107,6 +109,7 @@ __all__ = [
     "EntryDictMemo",
     "LoadedProject",
     "ProjectError",
+    "SkippedEntry",
     "entries_from_payload",
     "entries_payload",
     "inputs_from_payload",
@@ -152,6 +155,16 @@ class ProjectError(Exception):
     """
 
 
+@dataclass(frozen=True)
+class SkippedEntry:
+    """A record of ``entries`` that could not be read as an entry."""
+
+    #: Its index in the file's ``entries``, the number entry references use.
+    position: int
+    name: str | None
+    reason: str
+
+
 @dataclass
 class LoadedProject:
     """A parsed project: adoptable entries plus what the reader saw.
@@ -187,6 +200,9 @@ class LoadedProject:
     #: :attr:`~celpix.project.workspace.Entry.folder` already set — what the
     #: window hands :meth:`~celpix.project.workspace.Workspace.replace`.
     folders: list[Folder] = field(default_factory=list)
+    #: The records left out of :attr:`entries`. The next save writes the project
+    #: without them, so whoever opens it has to say so.
+    skipped: list[SkippedEntry] = field(default_factory=list)
 
 
 # -- saving ----------------------------------------------------------------
@@ -418,9 +434,11 @@ def save_project(ws: Workspace, path: str, registry: Registry | None = None) -> 
     # ``ensure_ascii=False`` because a font alphabet's run is whatever characters
     # the sheet draws, and a Japanese or Cyrillic font escaped to ``\uXXXX`` is a
     # wall nobody can read or review a diff of. The file is UTF-8 either way.
-    with open(path, "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(document, handle, indent=2, ensure_ascii=False)
-        handle.write("\n")
+    #
+    # Serialized and encoded whole before the file is touched, then moved over
+    # it: a save that fails at any point leaves the previous project.
+    text = json.dumps(document, indent=2, ensure_ascii=False) + "\n"
+    replace_file(path, text.encode("utf-8"))
 
 
 _KIND_NAMES = {
@@ -511,7 +529,7 @@ def _entry_dict(
     elif entry.kind is EntryKind.PALETTE:
         # The codec the palette file was last read with — applying the entry
         # later must decode the same way, whatever the dropdown says then.
-        data["palette_preset_id"] = entry.palette_preset_id
+        data["palette_preset_id"] = wanted_id(entry, "palette_preset_id")
     elif entry.kind is EntryKind.COMPOSITE:
         # The whole of what a composite is: an ordered list of other entries,
         # written as positions (``docs/design/composite-entry.md``). Its ``path``
@@ -540,7 +558,7 @@ def _entry_dict(
         data["font"] = font
     if entry.content_kind is ContentKind.TILEMAP:
         if entry.tilemap_preset_id:
-            data["tilemap_preset_id"] = entry.tilemap_preset_id
+            data["tilemap_preset_id"] = wanted_id(entry, "tilemap_preset_id")
         source = entry.tile_source
         if source is not None and source.is_bound:
             data["tile_source"] = _tile_source_dict(source, positions)
@@ -557,17 +575,21 @@ def _entry_dict(
         # The tile selection is deliberately absent: it is a transient pointer
         # at the work, not part of how the entry is set up, and persisting it
         # would make merely clicking around count as an unsaved project change.
+        #
+        # The formats are the ones the entry *wants*: while one is not installed
+        # the session holds a stand-in, and writing that would lose the format.
         data["session"] = {
-            "pixel_preset_id": session.pixel_preset_id,
-            "palette_preset_id": session.palette_preset_id,
+            "pixel_preset_id": wanted_id(session, "pixel_preset_id"),
+            "palette_preset_id": wanted_id(session, "palette_preset_id"),
             "palette_mode": session.palette_mode.value,
-            "compression_id": session.preview_compression_id,
+            "compression_id": wanted_id(session, "preview_compression_id"),
         }
         # Only when picked: the swatch view's color format is the stage default
         # until someone chooses another, and a project that never opened the
         # view stays byte-identical to one written before it existed.
-        if session.palette_view_preset_id != DEFAULT_PALETTE_PRESET:
-            data["session"]["palette_view_preset_id"] = session.palette_view_preset_id
+        swatch_format = wanted_id(session, "palette_view_preset_id")
+        if swatch_format != DEFAULT_PALETTE_PRESET:
+            data["session"]["palette_view_preset_id"] = swatch_format
     # A loaded document carries the live state; a never-activated entry may
     # still hold state a previous load restored into its pending fields.
     view = entry.doc.view if entry.doc is not None else entry.pending_view
@@ -576,12 +598,13 @@ def _entry_dict(
         # lives in QSettings (§7 of ``docs/design/project-format.md``). A project
         # written before that carries one, and it is read back as nothing - the
         # key simply stops being answered for.
+        offset, nudge, palette_row = wanted_place(entry, view)
         data["view"] = {
             "columns": view.columns,
             "rows": view.rows,
-            "palette_row": view.palette_row,
-            "offset": view.tile_offset,
-            "byte_nudge": view.byte_nudge,
+            "palette_row": palette_row,
+            "offset": offset,
+            "byte_nudge": nudge,
             "block_columns": view.block_columns,
             "block_rows": view.block_rows,
             "block_order": view.block_order,
@@ -762,11 +785,20 @@ def load_project(path: str) -> LoadedProject:
     # Parse positionally (None for a skipped entry) so the stored `current`
     # index still names the right entry when earlier ones were dropped.
     parsed: list[Entry | None] = []
-    for raw in data.get("entries", []):
+    skipped: list[SkippedEntry] = []
+    for position, raw in enumerate(data.get("entries", [])):
         try:
             parsed.append(_entry_from_dict(raw, base_dir))
-        except Exception:  # noqa: BLE001 — a garbage entry degrades, never aborts
+        except Exception as exc:  # noqa: BLE001 — a garbage entry degrades, never aborts
             parsed.append(None)
+            name = raw.get("name") if isinstance(raw, dict) else None
+            skipped.append(
+                SkippedEntry(
+                    position,
+                    name if isinstance(name, str) and name else None,
+                    str(exc) or type(exc).__name__,
+                )
+            )
     _bind_slice_parents(data.get("entries", []), parsed)
     _bind_tile_sources(data.get("entries", []), parsed)
     # After the bindings and for the same reason: both turn a stored position
@@ -804,6 +836,7 @@ def load_project(path: str) -> LoadedProject:
         # project that has never been asked is in: the hint gets to answer.
         pixel_aspect=parse_aspect(data.get("pixel_aspect")),
         folders=folders,
+        skipped=skipped,
     )
 
 
@@ -879,7 +912,11 @@ def _folders_from(raw: object, parsed: list[Entry | None]) -> list[Folder]:
     return kept
 
 
-def _entry_from_dict(raw: dict[str, object], base_dir: str) -> Entry:
+def _entry_from_dict(raw: object, base_dir: str) -> Entry:
+    """One record as an entry. Raises on one that cannot be read, in words the
+    person whose file it is can act on: they are shown (:class:`SkippedEntry`)."""
+    if not isinstance(raw, dict):
+        raise ValueError("the record is not an object")
     name = raw.get("name")
     # Anything unrecognised (hand-edited, or a kind a newer build wrote) reads
     # as a plain file rather than failing the entry.
@@ -899,9 +936,9 @@ def _entry_from_dict(raw: dict[str, object], base_dir: str) -> Entry:
             pending_view=_view_from(raw.get("view")),
             pending_palette=_palette_from(raw.get("palette"), base_dir),
         )
-    path = raw["path"]  # type: ignore[index] — non-dict/missing raises: entry skipped
+    path = raw.get("path")
     if not isinstance(path, str) or not path:
-        raise ValueError("entry has no usable path")
+        raise ValueError("it has no usable path")
     path = _resolve_path(path, base_dir)
     if kind is EntryKind.PALETTE:
         session = raw.get("session")

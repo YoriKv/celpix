@@ -5,10 +5,12 @@ A development tool, not part of the shipped app. It exists so a change to the
 render can be *looked at* without a human driving the GUI — and so what is looked
 at is the real thing rather than a second implementation that could drift.
 
-**It drives celPix itself.** A ``MainWindow`` is built on Qt's ``offscreen``
-platform, the project is opened through ``MainWindow.open_project``, the entry is
-activated through ``_activate_entry``, and the image handed to the canvas by
-``_refresh_view`` is written out. Every subtlety of what the canvas shows —
+**It drives celPix itself.** The window the command line's bulk export uses
+(``celpix.ui.batch.BatchWindow``: a ``MainWindow`` that prints its alerts and
+never waits for an answer) is built on Qt's ``offscreen`` platform, the project
+is opened through ``MainWindow.open_project``, the entry is activated through
+``_activate_entry``, and the image handed to the canvas by ``_refresh_view`` is
+written out. Every subtlety of what the canvas shows —
 the view window (columns/rows/offset/nudge), block and 2D arrangements, tile
 rearrangement, pinned palette regions, a tilemap's binding to its tile bank, a
 fontmap's glyph layout, a sprite object's frame strip, the palette that entry
@@ -112,101 +114,6 @@ def _parse_args(argv: list[str]) -> argparse.Namespace:
     return args
 
 
-def _build_registry(trust_plugins: bool, declined: set[str]):  # noqa: ANN201 - (Registry, issues) factory
-    """The app bootstrap's plugin load, minus the dialogs (``celpix.app.main``).
-
-    The user's real plugin folder and trust store, so a format they added in the
-    app is available here and one they already approved loads without asking.
-    Nothing is seeded into the folder — that is the app's business, and a render
-    should not create files. Every plugin turned down is added to ``declined``,
-    for the warning that closes the run.
-    """
-    from PySide6.QtCore import QStandardPaths
-
-    from celpix.plugins.discovery import load_user_plugins, project_plugin_dir
-    from celpix.plugins.registry import default_registry
-    from celpix.plugins.trust import PendingCodePlugin, TrustStore
-
-    data_dir = Path(
-        QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation)
-    )
-    plugin_dir = data_dir / "plugins"
-    trust = TrustStore(str(data_dir / "trusted-plugins.json"))
-
-    def reload_plugins(project_path: str | None = None):  # noqa: ANN202
-        registry = default_registry()
-        dirs = [str(plugin_dir)] if plugin_dir.is_dir() else []
-        project_dir = project_plugin_dir(project_path)
-        if project_dir is not None:
-            dirs.append(project_dir)
-
-        def confirm(pending: PendingCodePlugin) -> bool:
-            if trust_plugins:
-                return True
-            declined.add(str(pending.path))
-            print(
-                f"declined an untrusted code plugin: {pending.path}\n"
-                "  approve it in celPix, or re-run with --trust-plugins",
-                file=sys.stderr,
-            )
-            return False
-
-        issues = load_user_plugins(
-            registry, dirs, project_dir=project_dir, trust=trust, confirm=confirm
-        )
-        return registry, issues
-
-    return reload_plugins, str(plugin_dir)
-
-
-def _silence_modals() -> list[tuple[str, str]]:
-    """Route the window's three blocking prompts to stderr instead of a dialog.
-
-    Under the offscreen platform a ``QMessageBox.exec()`` never returns, so any
-    one of these would wedge the tool with nothing to blame — the same rule the
-    test suite follows (``tests/conftest.py``). Reports are printed, because a
-    pipeline failure is exactly what a render needs to say; questions answer
-    themselves the safe way: no to anything that would change the project, and
-    no relocation walk, so a project whose files have moved reports that rather
-    than opening a file picker nobody can see.
-    """
-    from celpix.ui import settings
-    from celpix.ui.main_window import MainWindow
-
-    alerts: list[tuple[str, str]] = []
-
-    def alert(
-        self,
-        message: str,
-        *,
-        title: str = "celPix",
-        detail: str = "",
-        error: bool = False,
-    ) -> None:
-        alerts.append((title, message))
-        print(f"{title}: {message}", file=sys.stderr)
-        if detail:
-            print(f"  {detail}", file=sys.stderr)
-
-    MainWindow._alert = alert
-    MainWindow._confirm = lambda self, message, **_kwargs: False
-    MainWindow._relocate_missing = lambda self, *, prompt_summary=False: None
-    # Opening a project records it in the app's recent list. Rendering is not a
-    # session, so it leaves no trace in the user's settings. Callers import the
-    # function by name, so each holds its own copy: replace it in the module that
-    # defines it and in every module bound to it, which reaches the call wherever
-    # the main window's split puts it, and any module imported later copies the
-    # replacement.
-    remember = settings.remember_recent_project
-    for name, module in list(sys.modules.items()):
-        if (
-            name.startswith("celpix.ui.")
-            and getattr(module, "remember_recent_project", None) is remember
-        ):
-            module.remember_recent_project = lambda path: None
-    return alerts
-
-
 def _label(workspace, entry) -> str:  # noqa: ANN001 - Workspace, Entry
     """``parent/child`` for a slice or bookmark — ``file/slice/nested`` down a
     chain of nested slices — the bare name otherwise."""
@@ -281,19 +188,28 @@ def main(argv: list[str] | None = None) -> int:
     from PySide6.QtWidgets import QApplication
 
     from celpix import APP_NAME
+    from celpix.app import _app_data_dir, _plugin_loader
+    from celpix.plugins.trust import TrustStore
+    from celpix.ui.batch import PluginGate
 
     app = QApplication([sys.argv[0]])
     # The app data location - and so the plugin folder and the trust store - is
     # named after the application, so this has to be set before either is asked for.
     app.setApplicationName(APP_NAME)
 
-    declined: set[str] = set()
-    reload_plugins, plugin_dir = _build_registry(args.trust_plugins, declined)
+    # The user's real plugin folder and trust store, so a format they added in the
+    # app is available here and one they already approved loads without asking.
+    data_dir = _app_data_dir()
+    plugin_dir = data_dir / "plugins"
+    gate = PluginGate(args.trust_plugins)
+    reload_plugins = _plugin_loader(
+        plugin_dir, TrustStore(str(data_dir / "trusted-plugins.json")), gate
+    )
     registry, issues = reload_plugins()
     try:
-        return _render(args, registry, plugin_dir, issues, reload_plugins)
+        return _render(args, registry, str(plugin_dir), issues, reload_plugins)
     finally:
-        _warn_declined(declined)
+        _warn_declined(gate.declined)
 
 
 def _warn_declined(declined: set[str]) -> None:
@@ -320,20 +236,19 @@ def _warn_declined(declined: set[str]) -> None:
     )
 
 
-def _render(  # noqa: ANN001 - what _build_registry made
+def _render(  # noqa: ANN001 - what _plugin_loader made
     args: argparse.Namespace, registry, plugin_dir, issues, reload_plugins
 ) -> int:
-    """Open the project in a ``MainWindow`` and write (or list) the entry."""
+    """Open the project in a ``BatchWindow`` and write (or list) the entry."""
     from PySide6.QtCore import Qt
 
     from celpix.core.aspect import SQUARE
     from celpix.core.aspect import scale as aspect_scale
     from celpix.project.workspace import export_basename
+    from celpix.ui.batch import BatchWindow
     from celpix.ui.export import save_png
-    from celpix.ui.main_window import MainWindow
 
-    _silence_modals()
-    window = MainWindow(
+    window = BatchWindow(
         registry=registry,
         plugin_dir=plugin_dir,
         plugin_issues=issues,

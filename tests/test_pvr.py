@@ -1,8 +1,9 @@
 """The PVR texture plugin: twiddle math, payload geometry, and save-back.
 
-The twiddle reference below is written straight from the format specification
-(``docs/graphics-formats-reference/implementation-guide.md`` §7), so the address
-math is guarded independently of the table the plugin actually builds.
+The twiddle reference below is written from the hardware's own addressing, so the
+address math is guarded independently of the table the plugin actually builds:
+MAME's ``sega/powervr2.cpp`` reads texel (x, y) at ``dilated1[x] + dilated0[y]``,
+and KallistiOS stores it at ``TWIDTAB(y) | TWIDTAB(x) << 1``. y has bit 0.
 """
 
 from __future__ import annotations
@@ -25,11 +26,11 @@ from celpix.plugins.builtins.pvr import PvrCompression
 
 
 def _morton(x: int, y: int) -> int:
-    """Interleave the low bits of x and y — y takes the odd bit positions."""
+    """Interleave the low bits of x and y — x takes the odd bit positions."""
     out = 0
     for bit in range(max(x, y).bit_length()):
-        out |= ((x >> bit) & 1) << (2 * bit)
-        out |= ((y >> bit) & 1) << (2 * bit + 1)
+        out |= ((y >> bit) & 1) << (2 * bit)
+        out |= ((x >> bit) & 1) << (2 * bit + 1)
     return out
 
 
@@ -102,6 +103,13 @@ def test_twiddle_map_matches_the_spec(width: int, height: int) -> None:
     assert pvr._twiddle_map(width, height) == expected
 
 
+def test_twiddled_storage_runs_down_before_across() -> None:
+    # Spelled out by hand: a mirrored order still round-trips, so only literal
+    # positions catch it.
+    blob = _chunk(0x00, 0x01, 4, 4, struct.pack("<16H", *range(16)))
+    assert _decode(blob)[0] == [0, 2, 8, 10, 1, 3, 9, 11, 4, 6, 12, 14, 5, 7, 13, 15]
+
+
 def test_twiddle_round_trips_and_rejects_non_power_of_two() -> None:
     values = list(range(64 * 32))
     assert pvr.untwiddle(pvr.twiddle(values, 64, 32), 64, 32) == values
@@ -144,40 +152,44 @@ def test_mip_base_level_is_the_payload_tail() -> None:
 
 
 def test_pal4_indices_take_the_low_nibble_first() -> None:
-    # Pixel 2k is the low nibble of byte k. Swapping the halves still decodes to
-    # a plausible image, so only a byte-level check catches it.
+    # The earlier stored pixel is the low nibble of its byte. Swapping the halves
+    # still decodes to a plausible image, so only a byte-level check catches it.
     payload = bytes([0x21, 0x43])
     blob = _chunk(0x00, 0x05, 2, 2, payload)
     out = PvrCompression().decompress(blob, PipelineContext())
-    assert pvr._unpack_indices(out, 4, True) == [1, 2, 3, 4]
+    # Stored 1, 2, 3, 4 runs down each column of the 2x2.
+    assert pvr._unpack_indices(out, 4, True) == [1, 3, 2, 4]
 
 
 def test_vq_expands_2x2_blocks_from_the_codebook() -> None:
     # Codebook at the FRONT, index map at the BACK; each entry is one 2x2 block
-    # stored TL, TR, BL, BR.
+    # stored TL, BL, TR, BR (MAME: ``dilated1[x & 1] + dilated0[y & 1]``), and the
+    # block indices run down before across too.
     codebook = struct.pack(
         "<8H", 0x1111, 0x2222, 0x3333, 0x4444, 0xAAAA, 0xBBBB, 0xCCCC, 0xDDDD
     )
-    payload = codebook + bytes([0, 1, 1, 0])  # 2x2 blocks -> a 4x4 texture
+    payload = codebook + bytes([0, 1, 0, 1])  # 2x2 blocks -> a 4x4 texture
     values, _ = _decode(_chunk(0x00, 0x10, 4, 4, payload))
     assert values == [
-        0x1111,
-        0x2222,
-        0xAAAA,
-        0xBBBB,
-        0x3333,
-        0x4444,
-        0xCCCC,
-        0xDDDD,
-        0xAAAA,
-        0xBBBB,
-        0x1111,
-        0x2222,
-        0xCCCC,
-        0xDDDD,
-        0x3333,
-        0x4444,
+        *(0x1111, 0x3333, 0x1111, 0x3333),
+        *(0x2222, 0x4444, 0x2222, 0x4444),
+        *(0xAAAA, 0xCCCC, 0xAAAA, 0xCCCC),
+        *(0xBBBB, 0xDDDD, 0xBBBB, 0xDDDD),
     ]
+
+
+@pytest.mark.parametrize("width,entries", [(16, 16), (32, 64), (64, 256)])
+def test_mipmapped_small_vq_reaches_its_last_codebook_entry(
+    width: int, entries: int
+) -> None:
+    # The smaller levels sit between codebook and base map, so the payload's size
+    # does not give the count away; too low a count refuses a valid texture.
+    codebook = bytes((entries - 1) * 8) + struct.pack("<4H", 1, 2, 3, 4)
+    blocks = (width // 2) ** 2
+    chain = 1 + sum(4**i for i in range((width // 4).bit_length()))
+    payload = codebook + bytes(chain) + bytes([entries - 1]) * blocks
+    values, _ = _decode(_chunk(0x01, 0x11, width, width, payload))
+    assert values == ([1, 3] * (width // 2) + [2, 4] * (width // 2)) * (width // 2)
 
 
 # -- the CPR (LZSS) wrapper --------------------------------------------------

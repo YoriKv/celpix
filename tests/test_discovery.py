@@ -21,6 +21,7 @@ from celpix.pipeline.pipeline import encode_cells, load_tilemap_data
 from celpix.plugins import discovery
 from celpix.plugins.base import FileRef, InputKind, ReadSource, WriteTarget
 from celpix.plugins.bitswap import BitswapReshape
+from celpix.plugins.block_order import BlockOrderReshape
 from celpix.plugins.data_lut import DataLutReshape
 from celpix.plugins.gs_swizzle import GsSwizzleReshape
 from celpix.plugins.registry import default_registry
@@ -696,6 +697,7 @@ def test_seeded_examples_are_valid_when_activated(tmp_path) -> None:
         "pixel/_palette-swatch.toml",
         "pixel/_planar.toml",
         "reshape/_bitswap.toml",
+        "reshape/_block-order.toml",
         "reshape/_data-lut.toml",
         "reshape/_example.py",
         "reshape/_ps2-gs-swizzle.toml",
@@ -993,7 +995,15 @@ def test_seeded_examples_are_valid_when_activated(tmp_path) -> None:
     # Asserted per example rather than by counting instances: the shipped
     # bit-order tables are data-LUTs and the chip splits split-parts presets as
     # well (builtins.register_builtins).
-    assert len(discovery.RESHAPE_ENGINES) == 4
+    assert len(discovery.RESHAPE_ENGINES) == 5
+    # Block-order example: a PSP texture that is not square, 256x16. The second
+    # 16x8 block in the file is the one to the right of the first.
+    psp = reg.plugin(Stage.RESHAPE, "reshape.psp-swizzle-8bpp-w256")
+    assert isinstance(psp, BlockOrderReshape)
+    texture = _probe_bytes(256 * 16)
+    rows = psp.reshape(texture, ctx)
+    assert rows[:32] == texture[:16] + texture[128:144]
+    assert psp.unshape(rows, ctx) == texture
     # GS swizzle example: a width no shipped preset covers, round-tripping a
     # 32x64 texture, the smallest shape a 32-bit upload fills.
     gs = reg.plugin(Stage.RESHAPE, "reshape.ps2-psmt4-w32")
@@ -1140,14 +1150,18 @@ def test_example_presets_name_shipped_presets_that_exist(tmp_path) -> None:
     # Every example in the three format folders has to carry a parsed block, or
     # one that quietly stops writing the list opts out of this check instead of
     # being caught by it — which is also what guards the parse itself against the
-    # day the comment format changes. Of `reshape/` only the split-parts and GS
-    # swizzle examples list presets; the bitswap and data-LUT tables are each one
-    # board's, so their blocks are prose.
+    # day the comment format changes. Of `reshape/` only the split-parts, GS
+    # swizzle and block-order examples list presets; the bitswap and data-LUT
+    # tables are each one board's, so their blocks are prose.
     expected = {
         path.relative_to(tmp_path).as_posix()
         for folder in ("palette", "pixel", "tilemap")
         for path in (tmp_path / folder).glob("_*.toml")
-    } | {"reshape/_split-parts.toml", "reshape/_ps2-gs-swizzle.toml"}
+    } | {
+        "reshape/_block-order.toml",
+        "reshape/_split-parts.toml",
+        "reshape/_ps2-gs-swizzle.toml",
+    }
     assert set(named) == expected
 
     missing = {

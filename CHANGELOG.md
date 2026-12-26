@@ -2,7 +2,15 @@
 
 ## v1.2.30 - unreleased
 
-- Native Windows ARM build (`celpix-win-arm64.zip`)
+- Native Windows ARM build
+- --export and --import command line options for automation
+- Fixed importing and copy pasting index PNGs
+- Added reshapes: PSP swizzled, 3DS tiled, GameCube/Wii blocks and whole-texture Morton order
+- Fixes to Windows palette files (RIFF .pal)
+- Exported file names keep non-English letters, avoid Windows reserved names, and no longer conflict when case is the only difference
+- Fixed Dreamcast PVR textures drawing mirrored across the diagonal
+- A format missing because refresh fixed
+- Various other bug fixes
 
 ## v1.2.29 - 2026-12-18
 

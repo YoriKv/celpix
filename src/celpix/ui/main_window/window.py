@@ -35,7 +35,7 @@ is a way into a surface, not a surface of its own.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -1233,6 +1233,7 @@ class MainWindow(
         that the one rule about it lives with the list it is about
         (:meth:`~celpix.project.workspace.Workspace.add_index_for`)."""
         self._workspace.insert(entry, self._workspace.add_index_for(entry))
+        self._settle_formats([entry])
         self._sync_locate_action()
         # A palette is *registered* rather than opened: the dock's File pick
         # adds one while a graphic is on screen, and that graphic is what the
@@ -1292,13 +1293,14 @@ class MainWindow(
         """
         for index, entry in sorted(victims, key=lambda pair: pair[0]):
             self._workspace.insert(entry, index)
+        restored = [e for _, e in victims]
+        self._settle_formats(restored)
         self._sync_locate_action()
         # The mirror of the close, and it has to be asked *here* rather than
         # captured over there: the bindings only resolve again now the entries are
         # back, and it is that resolution which tells a map its art has returned.
         # Before the activation below, so a map that is about to come on screen is
         # already drawing the tiles it had rather than a page of placeholders.
-        restored = [e for _, e in victims]
         rebuilt = self._reassemble_composites(restored)
         self._reresolve_bound_art(
             self._maps_drawing_from(restored) + self._maps_drawing_from(rebuilt)
@@ -1923,34 +1925,59 @@ class MainWindow(
         Stage.INTERPRET_PIXEL: "pixel format",
         Stage.INTERPRET_PALETTE: "palette format",
         Stage.INTERPRET_TILEMAP: "tilemap format",
+        Stage.COMPRESSION: "compression preview",
     }
 
-    def _alert_missing_presets(self, missing: list[MissingPreset]) -> None:
-        """Modal naming the formats entries wanted that this build hasn't got.
+    def _alert_skipped_entries(self, skipped: list[projectfile.SkippedEntry]) -> None:
+        """Modal naming the records of a project file that were not loaded.
 
-        The Interpret-stage counterpart of :meth:`_alert_plugin_issues`, and the
-        reason a missing format is a dialog rather than a per-entry notice: the
-        substitution has already been written into the entries
-        (:func:`~celpix.project.workspace.repair_presets`), so the user has a
-        decision to make about *this* project before they touch it — install the
-        plugin and reopen, or accept the fallback. A notice they might read later
-        is no use for a choice that expires at the next save.
+        A dialog for :meth:`_alert_missing_presets`' reason: nothing in the list
+        shows an entry that is not there, and the next save makes it permanent.
+        """
+        if not skipped:
+            return
+        self._alert(
+            f"{len(skipped)} of this project's entries could not be read and were "
+            "not loaded. Saving writes the project without them.",
+            title="celPix - project",
+            detail="\n".join(
+                f"• Entry {item.position}"
+                f"{f' ({item.name})' if item.name else ''}: {item.reason}"
+                for item in skipped
+            ),
+        )
+
+    def _alert_missing_presets(
+        self, missing: list[MissingPreset], notes: Sequence[str] = ()
+    ) -> None:
+        """Modal naming the formats entries want that are not installed.
+
+        The Interpret-stage counterpart of :meth:`_alert_plugin_issues`, and one
+        dialog per open or refresh for every field
+        :func:`~celpix.project.workspace.repair_presets` stands in for. A dialog
+        rather than a per-entry notice because nothing in the picture says it is
+        drawn through the wrong format. ``notes`` are the unsaved edits a refresh
+        could not carry over (:attr:`~celpix.project.entrystate.PresetRepair.notes`).
         """
         if not missing:
+            if notes:
+                self._alert("\n".join(notes), title="celPix - missing formats")
             return
-        detail = "\n".join(
+        # An entry may name one format in several fields; it is one line.
+        lines = dict.fromkeys(
             f"• {item.entry.name}: "
-            f"{self._PRESET_KINDS.get(item.stage, item.stage.value)} "
-            f"{item.wanted} -> {item.used or 'none'}"
+            f"{self._PRESET_KINDS[item.stage]} {item.wanted} -> {item.used}"
             for item in missing
         )
+        count = len({item.wanted for item in missing})
         self._alert(
-            f"{len(missing)} format(s) this project uses are not installed. Their "
-            "entries fall back to a default format and do not show what the files "
-            "hold. Install the plugin and reopen the project; saving now writes "
-            "the fallbacks in place of the named formats.",
+            f"{count} format(s) this project uses are not installed. Their entries "
+            "are shown through a fallback format, which is not what the files hold. "
+            "Install or fix the plugin, then use File ▸ Refresh plugins (F5) or "
+            "reopen the project. The project keeps naming the original format "
+            "unless you choose another for the entry.",
             title="celPix - missing formats",
-            detail=detail,
+            detail="\n".join([*lines, *(f"• {note}" for note in notes)]),
         )
 
     def _alert_recounted_bases(self, notes: list[str]) -> None:

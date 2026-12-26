@@ -31,8 +31,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import TYPE_CHECKING, TypeVar
 
-from celpix.core import ceil_div
-from celpix.core.arrangement import BlockLayout, tile_first_pixel
+from celpix.core.arrangement import BlockLayout, WindowShape, tile_first_pixel
 from celpix.core.errors import PipelineError
 from celpix.core.palette import Palette
 from celpix.core.tilemap import Cell
@@ -299,13 +298,24 @@ class RenderingMixin(_Host):
         rows = self._rows.value()
         if self._doc is None or not self._entire_file.isChecked():
             return rows
-        tb = self._doc.bytes_per_tile
-        if not tb:
-            return rows
-        # The usable tile count the offset clamp works from: the nudge eats into
-        # the data, and a trailing partial tile still renders (zero-padded).
-        tiles = ceil_div(len(self._doc.pixel_data) - self._nudge, tb)
-        return max(rows, ceil_div(tiles, max(1, self._columns.value())))
+        window = self._window_shape(rows)
+        return max(
+            rows, window.layout.rows_for(self._doc.slots_in(window, self._nudge))
+        )
+
+    def _window_shape(self, rows: int | None = None) -> WindowShape:
+        """The view window the arrangement widgets describe, for paging to count
+        in - ``rows`` tall, or as tall as the picture on screen."""
+        return WindowShape(
+            BlockLayout(
+                self._columns.value(),
+                self._block_cols.value(),
+                self._block_rows.value(),
+                self._block_order.currentData(),
+            ),
+            self._view_rows() if rows is None else rows,
+            self._two_d.isChecked(),
+        )
 
     def _paint_grid(
         self,
@@ -1170,9 +1180,11 @@ class RenderingMixin(_Host):
         # lifted window clamps it (the file's start). Writing that back would move
         # the saved position for a mere way of looking, and dirty the project.
         recorded = self._doc.clamp_tile_offset(
-            self._recorded_offset(), cols, self._rows.value(), self._nudge
+            self._recorded_offset(), self._window_shape(self._rows.value()), self._nudge
         )
-        self._offset = self._doc.clamp_tile_offset(recorded, cols, rows, self._nudge)
+        self._offset = self._doc.clamp_tile_offset(
+            recorded, self._window_shape(rows), self._nudge
+        )
         self._held_offset = recorded if recorded != self._offset else None
         self._clamp_palette_row(self._doc.palette)
         # A replace rather than a fresh ViewOptions: the entry's own answers
